@@ -1347,9 +1347,10 @@ async function callGemini(model, text) {
     if (!res.ok) {
       let msg = '';
       try { const d = await res.json(); msg = (d && d.error && d.error.message) || ''; } catch (e) {}
+      const keyErr = res.status === 401 || res.status === 403 || /api[_ ]?key/i.test(msg) || /invalid.*key/i.test(msg);
       // 400/404 인데 모델 이야기가 나오면 다음 모델로 넘어갈 신호입니다.
-      const modelErr = res.status === 404 || (res.status === 400 && /model/i.test(msg));
-      return { ok: false, code: res.status, modelErr, text: msg };
+      const modelErr = !keyErr && (res.status === 404 || (res.status === 400 && /model/i.test(msg)));
+      return { ok: false, code: res.status, modelErr, keyErr, text: msg };
     }
     const d = await res.json();
     const parts = ((d.candidates || [])[0] || {}).content || {};
@@ -1379,6 +1380,7 @@ async function askAI(text) {
       }
       if (r.code === 429) return { ok: false, reason: 'quota' };
       if (r.reason === 'timeout' || r.reason === 'network') return { ok: false, reason: r.reason };
+      if (r.keyErr) return { ok: false, reason: 'key' };
       if (r.code === 404 || r.code === 400 || r.modelErr) continue;    // 모델 문제 → 다음 것으로
       if (r.code === 401 || r.code === 403) return { ok: false, reason: 'key' };
       if (r.code && r.code >= 500) return { ok: false, reason: 'server' };
@@ -1725,6 +1727,7 @@ const MUSIC = {
 };
 
 const musicBarEl = $('#musicBar');
+const musicTopEl = $('#musicTop');
 const musicTitleEl = $('#musicTitle');
 const musicToggleEl = $('#musicToggle');
 const musicTapEl = $('#musicTap');
@@ -1759,6 +1762,7 @@ function openMusicBar(big) {
 function closeMusicBar() {
   document.body.dataset.music = 'off';
   document.body.dataset.big = '0';
+  hideMusicTap();
   setBarHeight(0);
 }
 function toggleMusicBar() {
@@ -2060,6 +2064,11 @@ function musicVolumeCmd(dir) {
 
 /* ---------- 바 조작 (손가락) ---------- */
 musicBarEl.addEventListener('click', (e) => { e.stopPropagation(); });
+musicTopEl.addEventListener('click', (e) => {
+  e.stopPropagation();
+  unlockAudio();
+  toggleMusicBar();            // 제목 줄 어디를 눌러도 크게/작게
+});
 musicToggleEl.addEventListener('click', (e) => {
   e.stopPropagation();
   unlockAudio();

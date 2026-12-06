@@ -1371,9 +1371,17 @@ function cleanForSpeech(t) {
 
 let lastAiError = '';                            // 진단용: 마지막 실패 이유
 
-async function callGemini(model, text, viaQuery = false) {
+async function callGemini(model, text, viaQuery = false, withSearch = true) {
   let url = AI.ENDPOINT.replace('{model}', model);
   if (viaQuery) url += '?key=' + encodeURIComponent(aiKey);
+  const useSearch = withSearch && !/gemma/i.test(model);
+  const todayStr = new Date().toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'short' });
+  const bodyObj = {
+    contents: [{ role: 'user', parts: [{ text }] }],
+    systemInstruction: { parts: [{ text: `${AI.SYSTEM} 오늘은 ${todayStr}이다.` }] },
+    generationConfig: { maxOutputTokens: AI.MAX_TOKENS, temperature: AI.TEMPERATURE }
+  };
+  if (useSearch) bodyObj.tools = [{ google_search: {} }];
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), AI.TIMEOUT);
   try {
@@ -1382,11 +1390,7 @@ async function callGemini(model, text, viaQuery = false) {
       headers: viaQuery
         ? { 'Content-Type': 'application/json' }
         : { 'Content-Type': 'application/json', 'x-goog-api-key': aiKey },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text }] }],
-        systemInstruction: { parts: [{ text: AI.SYSTEM }] },
-        generationConfig: { maxOutputTokens: AI.MAX_TOKENS, temperature: AI.TEMPERATURE }
-      }),
+      body: JSON.stringify(bodyObj),
       signal: ctrl.signal
     }).finally(() => clearTimeout(timer));
 
@@ -1395,6 +1399,10 @@ async function callGemini(model, text, viaQuery = false) {
       try { const d = await res.json(); msg = (d && d.error && d.error.message) || ''; } catch (e) {}
       lastAiError = `HTTP ${res.status} ${msg}`.trim();
       const keyErr = res.status === 401 || res.status === 403 || /api[_ ]?key/i.test(msg) || /invalid.*key/i.test(msg);
+      // 검색 툴을 지원하지 않거나 검색 한도가 막혔을 때는 검색 없이 일반 답변으로 한 번 더 시도합니다.
+      if (useSearch && !keyErr && (res.status === 400 || res.status === 429)) {
+        return callGemini(model, text, viaQuery, false);
+      }
       // 400/404 인데 모델 이야기가 나오면 다음 모델로 넘어갈 신호입니다.
       const modelErr = !keyErr && (res.status === 404 || (res.status === 400 && /model/i.test(msg)));
       return { ok: false, code: res.status, modelErr, keyErr, text: msg };
@@ -1402,14 +1410,18 @@ async function callGemini(model, text, viaQuery = false) {
     const d = await res.json();
     const parts = ((d.candidates || [])[0] || {}).content || {};
     const out = ((parts.parts || []).map((p) => (p && p.text) || '').join(' ')).trim();
-    if (!out) { lastAiError = 'empty answer'; return { ok: false, code: res.status, modelErr: true }; }
+    if (!out) {
+      if (useSearch) return callGemini(model, text, viaQuery, false);
+      lastAiError = 'empty answer';
+      return { ok: false, code: res.status, modelErr: true };
+    }
     lastAiError = '';
     return { ok: true, text: out };
   } catch (e) {
     const reason = e && e.name === 'AbortError' ? 'timeout' : 'network';
     lastAiError = `${reason}: ${(e && e.message) || ''}`.trim();
     // 헤더 방식이 막힌 환경이 있어서, 키를 주소(?key=)로 한 번 더 시도합니다.
-    if (!viaQuery) return callGemini(model, text, true);
+    if (!viaQuery) return callGemini(model, text, true, withSearch);
     return { ok: false, reason };
   }
 }
@@ -2533,7 +2545,7 @@ $('#setAiTest').addEventListener('click', async () => {
   let sawQuota = false;
   for (const model of candidates) {
     msg.textContent = `${model} 확인 중… (${lastTxt ? '앞 모델 실패, 다음 시도' : '시도 중'})`;
-    const r = await callGemini(model, '안녕이라고 한 마디만 해 주세요.');
+    const r = await callGemini(model, '안녕이라고 한 마디만 해 주세요.', false, false);
     if (r.ok) {
       aiModel = model; store.set('fa_ai_model', model);
       msg.textContent = `성공! ${model} 로 연결됐어요. "${r.text.slice(0, 40)}"`;

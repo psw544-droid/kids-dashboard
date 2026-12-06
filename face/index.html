@@ -261,11 +261,12 @@
     box-shadow:0 0 8px rgba(127,230,255,.7);transition:background .3s,box-shadow .3s}
   body[data-playing="0"] #musicTop .dot{background:#56606f;opacity:.55;box-shadow:none}
   #musicTitle{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#c9d6e6}
-  #musicToggle{
+  #musicToggle,#musicClose{
     flex:none;width:34px;height:34px;border:0;border-radius:50%;background:transparent;
     color:#93a3b8;font-size:14px;line-height:1;padding:0;cursor:pointer;
   }
-  #musicToggle:active{background:rgba(255,255,255,.08)}
+  #musicClose{font-size:13px}
+  #musicToggle:active,#musicClose:active{background:rgba(255,255,255,.08)}
   #ytHolder{position:absolute;left:0;right:0;top:30px;bottom:env(safe-area-inset-bottom);background:#000}
   #ytPlayer,#ytPlayer iframe{width:100%!important;height:100%!important;border:0;display:block}
   #musicTap{
@@ -418,6 +419,7 @@
       <span class="dot"></span>
       <span id="musicTitle">음악</span>
       <button id="musicToggle" type="button" aria-label="음악 화면 크게 보기">▴</button>
+      <button id="musicClose" type="button" aria-label="음악 끄고 닫기">✕</button>
     </div>
     <div id="ytHolder">
       <div id="ytPlayer"></div>
@@ -1041,8 +1043,9 @@ function musicCtlIntent(s) {
   if (/(소리|볼륨|음량|volume)\s*(를|을|좀|더|조금)?\s*(크게|올려|키워|높여|업)|크게\s*(틀어|해|재생)|볼륨\s*업|소리\s*좀\s*올/.test(s)) return { intent: 'volumeUp' };
   if (/(소리|볼륨|음량|volume)\s*(를|을|좀|더|조금)?\s*(줄여|작게|낮춰|내려|다운)|작게\s*(틀어|해|재생)|볼륨\s*다운/.test(s)) return { intent: 'volumeDown' };
 
-  // 끄기 (stopVideo)
-  if (hasM && /(꺼|꺼줘|끄|중지|종료|오프)/.test(s)) return { intent: 'musicStop' };
+  // 끄기 (stopVideo + 바 닫기)
+  const barOpen = document.body.dataset.music === 'on';
+  if ((hasM || barOpen) && /(꺼|꺼줘|끄|중지|종료|닫아|끝내|오프)/.test(s)) return { intent: 'musicStop' };
 
   // 멈춤 (pause) — "그만", "멈춰" 한 마디도 음악이 나오면 멈춤으로 봅니다
   if (/(멈춰|멈춰줘|멈|정지|일시\s*정지|스톱|잠깐|포즈|pause|그만)/.test(s)
@@ -1806,6 +1809,7 @@ const musicBarEl = $('#musicBar');
 const musicTopEl = $('#musicTop');
 const musicTitleEl = $('#musicTitle');
 const musicToggleEl = $('#musicToggle');
+const musicCloseEl = $('#musicClose');
 const musicTapEl = $('#musicTap');
 const musicTapTextEl = $('#musicTapText');
 const musicTapGlyphEl = musicTapEl.querySelector('b');
@@ -2149,6 +2153,11 @@ musicToggleEl.addEventListener('click', (e) => {
   e.stopPropagation();
   unlockAudio();
   toggleMusicBar();
+});
+musicCloseEl.addEventListener('click', (e) => {
+  e.stopPropagation();
+  unlockAudio();
+  musicStopCmd();
 });
 musicTapEl.addEventListener('click', (e) => {
   e.stopPropagation();

@@ -191,6 +191,7 @@
     width:100%;max-width:340px;border-radius:20px;padding:22px 20px 18px;
     background:#10151d;border:1px solid rgba(170,200,235,.12);
     box-shadow:0 24px 60px rgba(0,0,0,.6);
+    max-height:calc(100vh - 44px);overflow-y:auto;-webkit-overflow-scrolling:touch;
     transform:translateY(8px);transition:transform .25s ease;
   }
   #settings.open #settingsCard{transform:translateY(0)}
@@ -238,9 +239,79 @@
     18%{opacity:.95}
     100%{opacity:0;transform:translate(var(--dx,0),-132px) scale(1.15)}
   }
+
+  /* ============ 음악 바 (유튜브) ============
+     높이는 JS가 --musicH 로 바꿉니다. 0px 이면 완전히 접혀서 얼굴이 화면 전체를 씁니다. */
+  :root{--musicH:0px}
+  #musicBar{
+    position:fixed;left:0;right:0;bottom:0;z-index:5;
+    height:calc(var(--musicH) + env(safe-area-inset-bottom));
+    background:#05070a;overflow:hidden;
+    border-top:1px solid rgba(150,180,215,.13);
+    border-radius:16px 16px 0 0;
+    box-shadow:0 -14px 36px rgba(0,0,0,.62);
+    transition:height .36s cubic-bezier(.2,.8,.2,1);
+  }
+  #musicTop{
+    position:absolute;left:0;right:0;top:0;height:30px;z-index:3;
+    display:flex;align-items:center;gap:7px;padding:0 6px 0 14px;
+    color:#8f9db1;font-size:11.5px;letter-spacing:.02em;
+  }
+  #musicTop .dot{width:6px;height:6px;border-radius:50%;background:#7fe6ff;opacity:.9;flex:none;
+    box-shadow:0 0 8px rgba(127,230,255,.7);transition:background .3s,box-shadow .3s}
+  body[data-playing="0"] #musicTop .dot{background:#56606f;opacity:.55;box-shadow:none}
+  #musicTitle{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#c9d6e6}
+  #musicToggle{
+    flex:none;width:34px;height:34px;border:0;border-radius:50%;background:transparent;
+    color:#93a3b8;font-size:14px;line-height:1;padding:0;cursor:pointer;
+  }
+  #musicToggle:active{background:rgba(255,255,255,.08)}
+  #ytHolder{position:absolute;left:0;right:0;top:30px;bottom:env(safe-area-inset-bottom);background:#000}
+  #ytPlayer,#ytPlayer iframe{width:100%!important;height:100%!important;border:0;display:block}
+  #musicTap{
+    position:absolute;inset:0;z-index:2;display:none;place-items:center;padding:10px 18px;
+    background:rgba(4,7,12,.76);color:#e6f3ff;font-size:14.5px;line-height:1.55;text-align:center;
+    -webkit-backdrop-filter:blur(1px);backdrop-filter:blur(1px);cursor:pointer;
+  }
+  #musicBar.tap #musicTap,#musicBar.paused #musicTap{display:grid}
+  #musicTap b{display:block;font-size:24px;margin-bottom:5px;color:#7fe6ff;font-weight:400}
+
+  #charArea{transition:transform .36s cubic-bezier(.2,.8,.2,1)}
+  body[data-music="on"] #charArea{transform:translateY(calc(-1.5vh - var(--musicH) * .42))}
+  body[data-music="on"] #caption{bottom:calc(env(safe-area-inset-bottom) + var(--musicH) + 18px)}
+  body[data-music="on"] #hint{bottom:calc(env(safe-area-inset-bottom) + var(--musicH) + 62px);top:auto}
+  body[data-music="on"] #openCard{bottom:calc(env(safe-area-inset-bottom) + var(--musicH) + 96px)}
+  #timerBar{z-index:6}
+
+  /* ♪ 표시 (음악이 나올 때만) */
+  #musicNote{
+    position:absolute;right:1%;top:4%;display:flex;gap:1px;pointer-events:none;
+    opacity:0;transition:opacity .5s ease;z-index:2;
+  }
+  #musicNote span{
+    font-size:22px;color:#7fe6ff;text-shadow:0 0 14px rgba(127,230,255,.55);
+    animation:noteFloat 2.1s ease-in-out infinite;
+  }
+  #musicNote span:nth-child(2){animation-delay:.5s;font-size:17px;color:#c1f1ff}
+  #musicNote span:nth-child(3){animation-delay:1s;font-size:19px}
+  @keyframes noteFloat{
+    0%,100%{transform:translateY(0) rotate(-6deg);opacity:.34}
+    50%{transform:translateY(-9px) rotate(6deg);opacity:1}
+  }
+  body[data-playing="1"] #musicNote{opacity:1}
+
+  /* 가로 + 음악: 바를 더 낮게 잡고 얼굴은 살짝만 올립니다 (위 규칙보다 나중에 와야 이김) */
+  @media (orientation:landscape) and (max-height:560px){
+    body[data-music="on"]{--musicH:118px}
+    body[data-music="on"][data-big="1"]{--musicH:224px}
+    body[data-music="on"] #charArea{transform:translateY(-2px) scale(.9)}
+    body[data-music="on"] #hint{bottom:auto;top:calc(env(safe-area-inset-top) + 8px);font-size:11.5px}
+    body[data-music="on"] #caption{bottom:calc(env(safe-area-inset-bottom) + var(--musicH) + 8px);font-size:14px}
+    body[data-music="on"] #openCard{bottom:calc(env(safe-area-inset-bottom) + var(--musicH) + 52px)}
+  }
 </style>
 </head>
-<body data-state="idle" data-skin="pokemon">
+<body data-state="idle" data-skin="face">
 <script>try{var _s=localStorage.getItem("fa_skin");if(_s)document.body.dataset.skin=_s;}catch(e){}</script>
 <div id="stage">
   <div id="halo"></div>
@@ -332,6 +403,7 @@
   </div>
 
   <div id="name">래빗</div>
+  <div id="musicNote" aria-hidden="true"><span>♪</span><span>♫</span><span>♪</span></div>
   </div><!-- /charArea -->
 
   <div id="hint">화면을 한 번 누르고 말을 걸어 보세요</div>
@@ -339,6 +411,19 @@
 
   <!-- 타이머 진행 막대 (화면 맨 아래) -->
   <div id="timerBar"><i></i></div>
+
+  <!-- 음악 바: 재생할 때만 올라옵니다. 평소엔 높이 0 이라 얼굴이 전체 화면입니다. -->
+  <div id="musicBar" aria-hidden="true">
+    <div id="musicTop">
+      <span class="dot"></span>
+      <span id="musicTitle">음악</span>
+      <button id="musicToggle" type="button" aria-label="음악 화면 크게 보기">▴</button>
+    </div>
+    <div id="ytHolder">
+      <div id="ytPlayer"></div>
+      <div id="musicTap"><span><b>▶</b><span id="musicTapText">한 번 눌러 주세요</span></span></div>
+    </div>
+  </div>
 
   <a id="openCard" href="#" target="_blank" rel="noopener">
     <b id="openLabel">열기</b> <span>안 열리면 여기를 누르세요</span>
@@ -374,7 +459,16 @@
       <label>포켓몬 (번호 또는 영어 이름)
         <input id="setPoke" type="text" maxlength="24" placeholder="예: 242 또는 blissey" enterkeyhint="done">
       </label>
-      <p class="note">도시는 날씨에, 포켓몬은 캐릭터에 쓰입니다. 둘 다 비워 두면 그대로 둘러요.</p>
+      <label>계속 듣기 (손 안 대고 말 걸기)</label>
+      <div class="seg" id="listenSeg">
+        <button type="button" data-hf="1">켜기</button>
+        <button type="button" data-hf="0">끄기</button>
+      </div>
+      <label>AI 키 (선택)
+        <input id="setAiKey" type="password" maxlength="220" placeholder="AIza... 붙여넣기" autocomplete="off" enterkeyhint="done">
+      </label>
+      <p class="note" style="margin-top:-4px">이 키는 이 폰에만 저장되고 공개 주소에는 안 올라갑니다.</p>
+      <p class="note">계속 듣기를 켜면 한 번만 누른 뒤로는 말이 끝나면 알아서 다시 듣습니다. 끄면 말할 때마다 화면을 눌러야 해요. (음악이 나오는 동안은 켜 두어도 화면을 눌러서 말합니다.)</p>
       <div class="row">
         <button id="setCancel" type="button">닫기</button>
         <button id="setSave" type="button">저장</button>
@@ -395,14 +489,14 @@ const CONFIG = {
   CITY: '보은',            // 말할 때 쓰는 동네 이름
   LAT: 36.4895,           // 위도 (도시를 바꾸면 저장된 값이 우선)
   LON: 127.7294,          // 경도
-  CHARACTER: 'pokemon',   // 기본 캐릭터: 'pokemon' | 'face'
+  CHARACTER: 'face',      // 기본 캐릭터: 'face'(눈 얼굴) | 'pokemon' — 포켓몬은 설정에서 고릅니다
   POKE_ID: 242,           // 기본 포켓몬 번호 (242 = 해피너스)
-  DEFAULT_MUSIC: '잔잔한 피아노 플레이리스트',   // 곡을 말하지 않았을 때
+  DEFAULT_MUSIC: '잔잔한 피아노 플레이리스트',   // (참고) 실제 목록은 아래 MUSIC.DEFAULT 를 씁니다
   VOICE_RATE: 1.0,        // 말 빠르기 (0.8 ~ 1.3)
   VOICE_PITCH: 1.08,      // 목소리 높낮이 (0.9 ~ 1.4)
   BLINK_MIN: 2.0,         // 눈 깜빡임 최소 간격(초)
   BLINK_MAX: 6.0,         // 눈 깜빡임 최대 간격(초)
-  CONTINUOUS: true        // true 면 계속 듣기, false 면 한 번씩만
+  CONTINUOUS: true        // (참고) 계속 듣기는 설정값(fa_handsfree)이 결정합니다
 };
 
 /* ---------- 저장되는 값 (이름·도시) ---------- */
@@ -417,6 +511,21 @@ let cityLon = parseFloat(store.get('fa_lon', String(CONFIG.LON)));
 let skin = store.get('fa_skin', CONFIG.CHARACTER);          // 'pokemon' | 'face'
 let pokeId = parseInt(store.get('fa_poke_id', String(CONFIG.POKE_ID)), 10) || CONFIG.POKE_ID;
 let pokeName = store.get('fa_poke_name', '해피너스');
+let handsFree = store.get('fa_handsfree', '1') !== '0';      // 손 안 대고 계속 듣기 (기본 켜짐)
+let aiKey = store.get('fa_ai_key', '');                      // AI 키 (지금은 저장만, 호출은 다음 단계)
+
+/* AI 연동: Gemini 무료 키 (설정에서 넣은 키는 이 폰 localStorage 에만 남습니다) */
+const AI = {
+  ENDPOINT: 'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent',
+  // 앞에서부터 시도하고, 모델이 없거나 이름이 틀렸을 때만 다음 것으로 넘어갑니다.
+  MODELS: ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'],
+  SYSTEM: '너는 사용자 집에서 돌아가는 작은 데스크 비서다. 한국어로 짧고 다정하게, 소리 내어 읽기 좋게 2문장 이내로 답한다. 모르면 모른다고 한다. 이모지·마크다운·목록 기호 쓰지 않는다. 반드시 존댓말로 답한다.',
+  TIMEOUT: 8000,
+  MAX_TOKENS: 300,
+  TEMPERATURE: 0.7
+};
+let aiModel = store.get('fa_ai_model', '');     // 마지막으로 성공한 모델
+let aiBusy = false;                             // 동시 요청 방지
 
 /* ---------- 짧은 도우미들 ---------- */
 const $ = (s) => document.querySelector(s);
@@ -448,6 +557,7 @@ const inputBar = $('#inputBar'), typeIn = $('#typeIn');
 const settingsEl = $('#settings'), setNameIn = $('#setName'), setCityIn = $('#setCity');
 const pokeImg = $('#pokeSprite');
 const charSeg = $('#charSeg'), setPokeIn = $('#setPoke');
+const listenSeg = $('#listenSeg'), setAiKeyIn = $('#setAiKey');
 /* ---------- 상태 ---------- */
 let state = 'idle';            // idle | listening | thinking | speaking | alert | error
 let speaking = false;
@@ -524,6 +634,7 @@ function speak(text, opts = {}) {
   clearTimeout(boundaryWatch);
   try { speechSynthesis.cancel(); } catch (e) {}
   pauseRecognition();
+  if (ytPlaying) duckOn();          // 말하는 동안 음악은 잠깐 줄입니다
 
   const u = new SpeechSynthesisUtterance(text.replace(/[~]+/g, ' ').trim());
   u.lang = 'ko-KR';
@@ -551,6 +662,7 @@ function speak(text, opts = {}) {
     clearInterval(fakeTicker); fakeTicker = null;
     setState('idle');
     scheduleCaptionFade(3200);
+    duckOff();
     resumeRecognitionSoon(500);
   };
   u.onend = finish;
@@ -569,6 +681,7 @@ function stopSpeaking() {
   clearTimeout(boundaryWatch);
   clearInterval(fakeTicker); fakeTicker = null;
   setState('idle');
+  duckOff();
   resumeRecognitionSoon(300);
 }
 
@@ -602,6 +715,8 @@ function showName(ms = 1600) {
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let rec = null;
 let restartTimer = null;
+let oneShot = false;          // 음악 재생 중에는 한 마디만 듣습니다
+let recErrors = 0;            // 연속 실패 횟수 (권한 안내를 진짜 필요할 때만 띄우려고)
 
 /* 어떤 브라우저로 열었는지 (권한 안내 문구에 씁니다) */
 function describeEnv() {
@@ -637,13 +752,15 @@ function initRecognition() {
   if (!SR) return null;
   const r = new SR();
   r.lang = 'ko-KR';
-  r.continuous = CONFIG.CONTINUOUS;
+  r.continuous = true;
   r.interimResults = true;
   r.maxAlternatives = 1;
 
   r.onstart = () => {
     listening = true;
+    recErrors = 0;
     if (!speaking) setState('listening');
+    if (ytPlaying) duckOn();          // 음악 속에서도 말이 잘 들리게 잠깐 줄입니다
   };
 
   r.onresult = (ev) => {
@@ -661,13 +778,22 @@ function initRecognition() {
     }
     if (finalText.trim()) {
       captionEl.classList.remove('interim');
+      duckOff();
+      if (oneShot) {                        // 음악이 나오는 중: 한 마디 듣고 바로 멈춥니다
+        wantListen = false;
+        try { r.stop(); } catch (e) {}
+      }
       handle(finalText.trim());
     }
   };
 
   r.onerror = (ev) => {
     const err = ev.error;
+    if (err === 'no-speech' || err === 'aborted' || err === 'audio-capture-timeout') return;  // 그냥 다시 들으면 됩니다
     if (err === 'not-allowed' || err === 'service-not-allowed') {
+      // 권한은 있는데 잠깐 막힌 경우에는 조용히 몇 번 더 시도하고,
+      // 진짜 권한이 없을 때만 안내를 띄웁니다.
+      if (micOk && recErrors < 4) { recErrors++; return; }
       wantListen = false;
       listening = false;
       setState('error');
@@ -675,31 +801,58 @@ function initRecognition() {
       showHint(`마이크를 쓸 수 없어요 (${describeEnv()}). 주소창 왼쪽 자물쇠 > 권한 > 마이크를 '허용'으로 바꿔 주세요.`, 14000);
       openInput(`마이크 권한이 없어요. 지금 ${describeEnv()}로 열려 있어요. 크롬에서 열면 잘 됩니다.`);
     } else if (err === 'network') {
-      setState('error');
-      setTimeout(() => { if (state === 'error') setState('idle'); }, 2600);
-      showHint('음성 인식 서버에 연결이 안 돼요. 글로 말해 주세요.', 9000);
+      recErrors++;
+      if (recErrors === 1) {
+        setState('error');
+        setTimeout(() => { if (state === 'error') setState('idle'); }, 2000);
+        showHint('음성 인식 서버에 연결이 안 돼요. 글로 말해 주세요.', 9000);
+      }
     }
   };
 
   r.onend = () => {
     listening = false;
+    if (!speaking) duckOff();
     if (state === 'listening') setState(speaking ? 'speaking' : 'idle');
-    if (wantListen && !document.hidden && !speaking) {
-      clearTimeout(restartTimer);
-      restartTimer = setTimeout(() => { try { r.start(); } catch (e) {} }, 350);
-    }
+    keepListening(350);            // 말이 없어서 끝나도 스스로 다시 듣습니다
   };
   return r;
 }
 
-async function startListening() {
+/* 계속 듣기의 핵심: 듣기가 끝나면 잠시 뒤 스스로 다시 켭니다.
+   음악이 나오는 중이거나, 화면이 가려졌거나, 말하는 중이면 쉼니다. */
+function keepListening(ms = 400) {
+  if (!wantListen || document.hidden || speaking || ytPlaying) return;
+  if (!rec) { rec = initRecognition(); if (!rec) return; }
+  oneShot = !handsFree || ytPlaying;
+  try { rec.continuous = !oneShot; } catch (e) {}
+  clearTimeout(restartTimer);
+  restartTimer = setTimeout(() => {
+    if (!wantListen || document.hidden || speaking || ytPlaying || listening) return;
+    try { rec.start(); }
+    catch (e) {
+      setTimeout(() => {
+        if (wantListen && !listening && !speaking && !ytPlaying && !document.hidden) {
+          try { rec.start(); } catch (_) {}
+        }
+      }, 700);
+    }
+  }, ms);
+}
+
+async function startListening(opts = {}) {
   if (!SR) {
     openInput(`지금 ${describeEnv()}로 열려 있어요. 이 브라우저는 음성 인식을 지원하지 않습니다. 크롬에서 열어 주세요.`);
     speak(`지금 ${describeEnv()}라서 듣지를 못 해요. 크롬으로 열어 주세요.`);
     return;
   }
   if (!rec) rec = initRecognition();
+
+  // 손 안 대고 계속 듣기(기본) vs 한 마디씩 듣기
+  oneShot = opts.oneShot !== undefined ? !!opts.oneShot : (!handsFree || ytPlaying);
+  try { rec.continuous = !oneShot; } catch (e) {}
   wantListen = true;
+
   if (speaking) return;
   if (!micChecked) {
     setState('thinking');
@@ -713,20 +866,27 @@ async function startListening() {
       return;
     }
   }
-  try { rec.start(); } catch (e) { /* 이미 듣고 있으면 무시 */ }
+  if (!listening) {
+    try { rec.start(); } catch (e) { keepListening(500); }
+  }
   setState('listening');
 }
+
 function pauseRecognition() {
   if (rec && listening) { try { rec.stop(); } catch (e) {} }
 }
+
 function resumeRecognitionSoon(ms = 400) {
-  if (!wantListen || document.hidden) return;
-  clearTimeout(restartTimer);
-  restartTimer = setTimeout(() => {
-    if (!wantListen || speaking || document.hidden) return;
-    try { rec.start(); } catch (e) {}
-  }, ms);
+  keepListening(ms);
 }
+
+/* 안전장치: 위 경로가 어떤 이유로든 끊겨도, 켜져 있어야 할 때는 다시 듣습니다. */
+setInterval(() => {
+  if (!wantListen || document.hidden || speaking || ytPlaying || listening) return;
+  if (state === 'thinking') return;
+  if (!rec) { rec = initRecognition(); if (!rec) return; }
+  try { rec.start(); } catch (e) {}
+}, 1700);
 
 /* ============================================================
    4. 화면 켜두기 (Wake Lock)
@@ -826,6 +986,39 @@ function musicQuery(t) {
   return q || '';
 }
 
+/* ---------- 음악 조작 말 알아듣기 ----------
+   "음악 멈춰", "다음 곡", "소리 크게", "노래 꺼" 처럼 짧게 말해도 잡습니다.
+   곡 이름이 들어 있으면 여기서 잡지 않고 아래 음악 재생 쪽으로 보냅니다. */
+const MUSIC_WORD = /음악|노래|뮤직|유튜브|유투브|곡|플리|노래방|bgm|브금/;
+
+function musicCtlIntent(s) {
+  const hasM = MUSIC_WORD.test(s);
+  if (/알람|타이머|알림/.test(s)) return null;          // 타이머 쪽 말은 건드리지 않습니다
+
+  // 다음 곡 / 이전 곡
+  if (/다음\s*(곡|노래|거|것|트랙)|넥스트|next|넘겨|건너뛰|스킵/.test(s)) return { intent: 'musicNext' };
+  if (/이전\s*(곡|노래|거|것|트랙)|전\s*곡|앞\s*곡|아까\s*(곡|노래|거)|방금\s*(곡|노래)|previous|프리비아스|되돌려/.test(s)) return { intent: 'musicPrev' };
+
+  // 소리
+  if (/(소리|볼륨|음량|volume)\s*(를|을|좀|더|조금)?\s*(크게|올려|키워|높여|업)|크게\s*(틀어|해|재생)|볼륨\s*업|소리\s*좀\s*올/.test(s)) return { intent: 'volumeUp' };
+  if (/(소리|볼륨|음량|volume)\s*(를|을|좀|더|조금)?\s*(줄여|작게|낮춰|내려|다운)|작게\s*(틀어|해|재생)|볼륨\s*다운/.test(s)) return { intent: 'volumeDown' };
+
+  // 끄기 (stopVideo)
+  if (hasM && /(꺼|꺼줘|끄|중지|종료|오프)/.test(s)) return { intent: 'musicStop' };
+
+  // 멈춤 (pause) — "그만", "멈춰" 한 마디도 음악이 나오면 멈춤으로 봅니다
+  if (/(멈춰|멈춰줘|멈|정지|일시\s*정지|스톱|잠깐|포즈|pause|그만)/.test(s)
+      && (hasM || /^(그만|멈춰|멈춰줘|정지|일시정지|스톱|잠깐|포즈)$/.test(s))) {
+    return { intent: 'musicPause' };
+  }
+
+  // 다시 재생 (resume)
+  if (/(다시|이어서|계속)\s*(틀어|재생|켜|시작|들려)|다시\s*재생|^재생$|^플레이$|리스타트|resume|이어\s*줘/.test(s)) {
+    return { intent: 'musicResume' };
+  }
+  return null;
+}
+
 function searchQuery(t) {
   let q = t
     .replace(/구글에서|구글|검색해줘|검색|찾아줘|찾아봐|알아봐|알려줘|궁금한데|궁금한|궁금해|대해서|대해|좀/g, ' ')
@@ -856,6 +1049,11 @@ function parseCommand(raw) {
 
   // (2) 타이머 취소
   if (/타이머|알람|알림/.test(s) && /취소|그만|꺼|멈춰|없애/.test(s)) return { intent: 'timerCancel' };
+
+  // (2-1) 음악 조작 (멈춰·재생·다음 곡·소리·끄기)
+  const mctl = musicCtlIntent(s);
+  if (mctl) return mctl;
+
   if (/^(그만|취소|멈춰|조용히|쉿|꺼)$/.test(s)) return { intent: 'quiet' };
 
   // (3) 타이머
@@ -1111,8 +1309,106 @@ function chatKind(t) {
   return 'what';
 }
 
-const HELP_TEXT = '나는 날씨, 미세먼지, 시간, 타이머, 음악, 검색까지 할 수 있어요. 예를 들어 "오늘 날씨", "3분 타이머", "아이유 노래 틀어줘"처럼 말해요. 이름이나 캐릭터도 바꿀 수 있어요.';
-const UNKNOWN_TEXT = '그건 아직 못 해요. 나는 날씨, 시간, 타이머, 음악, 검색까지 할 수 있어요. 나중에 인터넷으로 연결만 해 주면 더 똑똑해질 거예요.';
+const HELP_TEXT = '나는 날씨, 미세먼지, 시간, 타이머, 음악, 검색까지 할 수 있어요. 예를 들어 "오늘 날씨", "3분 타이머", "아이유 노래 틀어줘"처럼 말해요. 음악은 「음악 틀어」 「멈춰」 「다시 틀어」 「다음 곡」 「소리 크게」 「음악 꺼」로 다룰 수 있어요. 설정에 AI 키를 넣으면 그 밖의 질문에도 대답해요.';
+const UNKNOWN_NO_AI_TEXT = '그건 제가 아직 몰라요. 설정에 AI 키를 넣어 주시면 대답할 수 있어요. 날씨, 시간, 타이머, 음악, 검색은 지금도 바로 해 드려요.';
+
+/* ============================================================
+   AI 키로 자유 대화 (Gemini)
+   - 키는 설정에서 받아 localStorage 에만 저장합니다 (파일에는 안 들어감).
+   - 기존 명령(날씨·시간·타이머·음악·검색·캐릭터·이름)에 안 걸리는 말만 여기로 옵니다.
+   - 응답은 말풍선(자막) + 음성으로 읽어 줍니다. 8초 넘으면 포기합니다.
+   ============================================================ */
+function cleanForSpeech(t) {
+  return String(t || '')
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/[*_`#>~|]/g, ' ')
+    .replace(/^\s*[-•·]\s*/gm, ' ')
+    .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+async function callGemini(model, text) {
+  const url = AI.ENDPOINT.replace('{model}', model);
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), AI.TIMEOUT);
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': aiKey },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text }] }],
+        systemInstruction: { parts: [{ text: AI.SYSTEM }] },
+        generationConfig: { maxOutputTokens: AI.MAX_TOKENS, temperature: AI.TEMPERATURE }
+      }),
+      signal: ctrl.signal
+    }).finally(() => clearTimeout(timer));
+
+    if (!res.ok) {
+      let msg = '';
+      try { const d = await res.json(); msg = (d && d.error && d.error.message) || ''; } catch (e) {}
+      // 400/404 인데 모델 이야기가 나오면 다음 모델로 넘어갈 신호입니다.
+      const modelErr = res.status === 404 || (res.status === 400 && /model/i.test(msg));
+      return { ok: false, code: res.status, modelErr, text: msg };
+    }
+    const d = await res.json();
+    const parts = ((d.candidates || [])[0] || {}).content || {};
+    const out = ((parts.parts || []).map((p) => (p && p.text) || '').join(' ')).trim();
+    if (!out) return { ok: false, code: res.status, modelErr: true };
+    return { ok: true, text: out };
+  } catch (e) {
+    return { ok: false, reason: e && e.name === 'AbortError' ? 'timeout' : 'network' };
+  }
+}
+
+async function askAI(text) {
+  if (!aiKey) return { ok: false, reason: 'nokey' };
+  if (aiBusy) return { ok: false, reason: 'busy' };        // 요청 중이면 무시
+  if (!navigator.onLine) return { ok: false, reason: 'offline' };
+
+  aiBusy = true;
+  setState('thinking');
+  const order = aiModel ? [aiModel, ...AI.MODELS.filter((m) => m !== aiModel)] : AI.MODELS.slice();
+  try {
+    for (const model of order) {
+      const r = await callGemini(model, text);
+      if (r.ok) {
+        aiModel = model;
+        store.set('fa_ai_model', model);
+        return { ok: true, text: r.text };
+      }
+      if (r.code === 429) return { ok: false, reason: 'quota' };
+      if (r.reason === 'timeout' || r.reason === 'network') return { ok: false, reason: r.reason };
+      if (r.code === 404 || r.code === 400 || r.modelErr) continue;    // 모델 문제 → 다음 것으로
+      if (r.code === 401 || r.code === 403) return { ok: false, reason: 'key' };
+      if (r.code && r.code >= 500) return { ok: false, reason: 'server' };
+      return { ok: false, reason: 'fail' };
+    }
+    return { ok: false, reason: 'model' };
+  } finally {
+    aiBusy = false;
+  }
+}
+
+/* 자유 대화 한 번 처리: 결과를 말하고, 실패하면 솔직하게 알립니다. */
+async function answerWithAI(text, fallback) {
+  if (!aiKey) {
+    speak(fallback ? fallback() : UNKNOWN_NO_AI_TEXT);
+    return;
+  }
+  const r = await askAI(text);
+  if (r.ok) { speak(cleanForSpeech(r.text) || '음, 잘 모르겠어요.'); return; }
+  switch (r.reason) {
+    case 'busy':   setState('idle'); return;                       // 이미 답하는 중
+    case 'quota':  speak('오늘은 무료 한도를 다 썼어요. 내일 다시 해 주세요.'); return;
+    case 'offline':
+    case 'network':
+    case 'timeout': speak('인터넷이 잠깐 막혔어요. 다시 한 번 말해 주세요.'); return;
+    case 'key':    speak('AI 키가 맞지 않는 것 같아요. 설정에서 다시 확인해 주세요.'); return;
+    case 'model':  speak('AI 모델에 연결하지 못했어요. 키를 다시 확인해 주세요.'); return;
+    default:       speak(fallback ? fallback() : '지금은 대답을 못 했어요. 다시 물어봐 주세요.');
+  }
+}
 
 
 /* ============================================================
@@ -1345,15 +1641,17 @@ async function handle(rawText) {
         return;
 
       case 'music': {
-        if (!cmd.query) {
-          speak('유튜브에서 음악 찾아볼게요.');
-          openLink('https://www.youtube.com/results?search_query=' + encodeURIComponent(CONFIG.DEFAULT_MUSIC), '▶ 유튜브 열기');
-        } else {
-          speak('유튜브에서 ' + cmd.query + ' 찾아서 틀어드릴게요.');
-          openLink('https://www.youtube.com/results?search_query=' + encodeURIComponent(cmd.query), '▶ 유튜브에서 "' + cmd.query + '"');
-        }
+        await musicSay(cmd.query);
         return;
       }
+
+      case 'musicPause':   musicPauseCmd();        return;
+      case 'musicResume':  await musicResumeCmd(); return;
+      case 'musicNext':    musicStepCmd(1);        return;
+      case 'musicPrev':    musicStepCmd(-1);       return;
+      case 'musicStop':    musicStopCmd();         return;
+      case 'volumeUp':     musicVolumeCmd(1);      return;
+      case 'volumeDown':   musicVolumeCmd(-1);     return;
 
       case 'search': {
         if (!cmd.query) { speak('무엇을 찾아볼까요?'); return; }
@@ -1362,22 +1660,418 @@ async function handle(rawText) {
         return;
       }
 
-      case 'chat':
-        speak(reply(chatKind(cmd.text)));
+      case 'chat': {
+        await answerWithAI(cmd.text, () => reply(chatKind(cmd.text)));
         return;
+      }
 
       case 'help':
         speak(HELP_TEXT);
         return;
 
-      default:
-        speak(UNKNOWN_TEXT);
+      default: {
+        await answerWithAI(rawText, () => UNKNOWN_NO_AI_TEXT);
+      }
     }
   } catch (e) {
     setState('error');
     speak('잠깐 문제가 생겼어요. 다시 한 번 말해 줄래요?');
   }
 }
+
+/* ============================================================
+   9. 음악 — 유튜브 플레이어 (IFrame Player API)
+   · API 키 없이 동작합니다.
+   · listType:'search' 는 2020년 11월 15일부로 폐지되어 쓸 수 없습니다.
+     그래서 기본 음악은 미리 골라 둔 '공개 영상 목록'으로 재생합니다.
+   · "○○ 틀어줘" 는 ①미리 맞춰 둔 목록 → ②공개 검색(Piped) 시도
+     → ③안 되면 유튜브 검색 화면을 여는 순서로 처리합니다.
+   ============================================================ */
+const MUSIC = {
+  VOLUME: 70,
+  SLIM: 168,            // 접었을 때 바 높이(px)
+  BIG: 340,             // 펼쳤을 때
+  DEFAULT_LABEL: '잔잔한 피아노',
+  // 기본 음악: 잔잔한 피아노·힐링 (중간광고 없는 긴 영상 위주, 퍼가기 허용 확인함)
+  DEFAULT: ['ebDKy0szHC8', 'JsPF4ICMfWY', 'rcfbOtMeNFI', '_DClKudgeD4', 'cjr-wbV0_QA', 'zMvomwFfx44'],
+  PRESETS: [
+    { re: /크리스마스|캐럴|캐롤|christmas|산타|성탄/, label: '크리스마스 캐럴',
+      list: ['wLONP1723tI', 'c_UqsIyrwlA'] },
+    { re: /빗소리|자장가|수면|잠\s*오|백색|asmr|명상/, label: '빗소리·수면',
+      list: ['YaM2C3CBVPA', 'lQ0fS2meTYQ'] },
+    { re: /재즈|jazz|라운지/, label: '카페 재즈',
+      list: ['86gToHFkbiU', 'b1F2AVsJ05c', 'gT3EkJDgYJI', 'V3nF8ag3jSg'] },
+    { re: /클래식|classic/, label: '클래식',
+      list: ['01XpV4LH3no', 'Uh_WrwU-dTc', 'DyTpy8IzUrs'] },
+    { re: /아이유|iu/, label: '아이유',
+      list: ['hyRjJG5mq_Q', 'Umd0rdZ4OAI'] },
+    { re: /임영웅/, label: '임영웅',
+      list: ['E9ewTLuKST8', 'i5IBnij5eHI'] },
+    { re: /방탄|bts/, label: '방탄소년단',
+      list: ['gdZLi9oWNZg', 'H8lYMWZD5P8'] },
+    { re: /발라드/, label: '잔잔한 발라드',
+      list: ['YcSsOQGZc9g', 'uvOJ6KvwtFQ', '6sOVNYrZ5zk'] },
+    { re: /신나|댄스|파티|클럽|club/, label: '신나는 노래',
+      list: ['Ps2vZfZfVqk', 'whggKiGBSx4', 'a4ECAYdyjuU'] },
+    { re: /피아노|잔잔|조용|힐링|공부|집중|카페|배경|bgm|브금/, label: '잔잔한 피아노',
+      list: ['ebDKy0szHC8', 'JsPF4ICMfWY', 'rcfbOtMeNFI', '_DClKudgeD4', 'cjr-wbV0_QA', 'zMvomwFfx44'] }
+  ],
+  // 키 없이 쓰는 공개 검색 (Piped). 하나가 죽으면 다음 것으로 넘어갑니다.
+  SEARCH: [
+    'https://api.piped.private.coffee/search?q={q}&filter=videos',
+    'https://pipedapi.ducks.party/search?q={q}&filter=videos',
+    'https://pipedapi.r4fo.com/search?q={q}&filter=videos'
+  ]
+};
+
+const musicBarEl = $('#musicBar');
+const musicTitleEl = $('#musicTitle');
+const musicToggleEl = $('#musicToggle');
+const musicTapEl = $('#musicTap');
+const musicTapTextEl = $('#musicTapText');
+const musicTapGlyphEl = musicTapEl.querySelector('b');
+
+let ytP = null, ytReady = false, ytDead = false;
+let ytApiPromise = null, ytReadyPromise = null, ytReadyResolve = null;
+let ytPlaying = false;          // 지금 소리가 나는 중인가 (듣기 방식을 가르는 기준)
+let ytVolume = MUSIC.VOLUME;
+let ytDuck = 1;                 // 말하거나 들을 때 음악을 잠깐 줄이는 정도
+let ytLabel = '';
+let ytList = [];
+let barBig = false;
+let autoplayWatch = null;
+let ytErrorCount = 0;
+let ytLastError = 0;
+
+/* ---------- 바 열기/닫기 ---------- */
+function setBarHeight(h) {
+  document.documentElement.style.setProperty('--musicH', Math.max(0, Math.round(h)) + 'px');
+}
+function openMusicBar(big) {
+  barBig = !!big;
+  document.body.dataset.music = 'on';
+  document.body.dataset.big = barBig ? '1' : '0';
+  if (!document.body.dataset.playing) document.body.dataset.playing = '0';
+  musicToggleEl.textContent = barBig ? '▾' : '▴';
+  musicToggleEl.setAttribute('aria-label', barBig ? '음악 화면 작게' : '음악 화면 크게');
+  setBarHeight(barBig ? MUSIC.BIG : MUSIC.SLIM);
+}
+function closeMusicBar() {
+  document.body.dataset.music = 'off';
+  document.body.dataset.big = '0';
+  setBarHeight(0);
+}
+function toggleMusicBar() {
+  if (document.body.dataset.music !== 'on') { openMusicBar(true); return; }
+  openMusicBar(!barBig);
+}
+window.addEventListener('resize', () => {
+  if (document.body.dataset.music === 'on') setBarHeight(barBig ? MUSIC.BIG : MUSIC.SLIM);
+});
+
+/* ---------- 제목 · 음량 ---------- */
+function setMusicTitle(t) {
+  if (t) ytLabel = t;
+  musicTitleEl.textContent = t || ytLabel || '음악';
+}
+function refreshTitle() {
+  let d = null;
+  try { d = ytP && ytP.getVideoData ? ytP.getVideoData() : null; } catch (e) {}
+  if (d && d.title) musicTitleEl.textContent = d.title;
+  else if (ytLabel) musicTitleEl.textContent = ytLabel;
+}
+function applyVolume() {
+  if (!ytP || !ytReady) return;
+  try { ytP.setVolume(clamp(Math.round(ytVolume * ytDuck), 0, 100)); } catch (e) {}
+}
+function duckOn() { if (ytDuck === 1) { ytDuck = 0.3; applyVolume(); } }
+function duckOff() { if (ytDuck !== 1) { ytDuck = 1; applyVolume(); } }
+
+/* ---------- 탭 안내 겹치기 ---------- */
+function showMusicTap(glyph, text, cls) {
+  musicBarEl.classList.remove('tap', 'paused');
+  musicBarEl.classList.add(cls || 'tap');
+  musicTapGlyphEl.textContent = glyph || '▶';
+  musicTapTextEl.textContent = text || '한 번 눌러 주세요';
+}
+function hideMusicTap() { musicBarEl.classList.remove('tap', 'paused'); }
+
+/* ---------- 플레이어 만들기 ---------- */
+function ytApiReady() {
+  if (window.YT && window.YT.Player) return Promise.resolve();
+  if (ytApiPromise) return ytApiPromise;
+  ytApiPromise = new Promise((resolve, reject) => {
+    let settled = false;
+    const ok = () => { if (!settled) { settled = true; resolve(); } };
+    window.onYouTubeIframeAPIReady = ok;
+    const tag = document.createElement('script');
+    tag.src = 'https://www.youtube.com/iframe_api';
+    tag.async = true;
+    tag.onerror = () => { if (!settled) { settled = true; ytApiPromise = null; reject(new Error('api-load')); } };
+    document.head.appendChild(tag);
+    setTimeout(() => {
+      if (window.YT && window.YT.Player) ok();
+      else if (!settled) { settled = true; ytApiPromise = null; reject(new Error('api-timeout')); }
+    }, 9000);
+  });
+  return ytApiPromise;
+}
+
+function safeState() {
+  try { return ytP && ytP.getPlayerState ? ytP.getPlayerState() : -1; } catch (e) { return -1; }
+}
+
+async function ensurePlayer() {
+  if (ytReady && ytP) return true;
+  if (ytDead) return false;
+  if (!navigator.onLine) { ytDead = true; return false; }
+  try { await ytApiReady(); } catch (e) { ytDead = true; return false; }
+
+  if (!ytP) {
+    if (document.body.dataset.music !== 'on') openMusicBar(barBig);
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    ytReadyPromise = new Promise((res) => { ytReadyResolve = res; });
+    const vars = {
+      autoplay: 0, controls: 1, rel: 0, fs: 0, playsinline: 1, disablekb: 1,
+      modestbranding: 1, iv_load_policy: 3, hl: 'ko'
+    };
+    if (location.origin && location.origin !== 'null') vars.origin = location.origin;
+    try {
+      ytP = new YT.Player('ytPlayer', {
+        width: '100%', height: '100%',
+        playerVars: vars,
+        events: { onReady: onYtReady, onStateChange: onYtState, onError: onYtError }
+      });
+    } catch (e) { ytDead = true; return false; }
+  }
+  const ok = await Promise.race([
+    ytReadyPromise.then(() => true),
+    new Promise((r) => setTimeout(() => r(false), 9000))
+  ]);
+  return !!ok;
+}
+
+function onYtReady() {
+  ytReady = true;
+  applyVolume();
+  if (ytReadyResolve) { ytReadyResolve(); ytReadyResolve = null; }
+  refreshTitle();
+}
+
+function onYtState(e) {
+  const S = (window.YT && window.YT.PlayerState) || {};
+  const st = e.data;
+  if (st === S.PLAYING) {
+    ytErrorCount = 0;
+    hideMusicTap();
+    clearTimeout(autoplayWatch);
+    setPlayingState(true);
+    setTimeout(refreshTitle, 350);
+  } else if (st === S.BUFFERING) {
+    setPlayingState(true);
+  } else if (st === S.PAUSED) {
+    setPlayingState(false);
+    showMusicTap('⏸', '멈춤 · 눌러서 다시 재생', 'paused');
+  } else if (st === S.ENDED || st === S.CUED) {
+    setPlayingState(false);
+  }
+}
+
+function onYtError(e) {
+  // 2 잘못된 요청 · 5 재생 불가 · 100 없는 영상 · 101/150 퍼가기 금지
+  ytLastError = (e && e.data) || -1;
+  ytErrorCount++;
+  if (ytErrorCount > 4 || !ytP) {
+    setPlayingState(false);
+    hideMusicTap();
+    closeMusicBar();
+    speak('유튜브에서 이 곡은 재생이 안 돼요. 다른 곡으로 말해 줄까요?');
+    return;
+  }
+  try { ytP.nextVideo(); } catch (e) { try { ytP.playVideo(); } catch (e2) {} }
+}
+
+/* ---------- 재생 상태 ↔ 듣기 방식 ---------- */
+function setPlayingState(on) {
+  const was = ytPlaying;
+  ytPlaying = !!on;
+  document.body.dataset.playing = on ? '1' : '0';
+  if (on === was) return;
+
+  if (on) {
+    // 음악이 나오는 동안은 계속 듣기를 잠시 끄고, 화면을 눌러 한 마디씩 듣습니다.
+    wantListen = false;
+    clearTimeout(restartTimer);
+    if (rec && listening) { try { rec.stop(); } catch (e) {} }
+    showMusicHintOnce();
+  } else if (handsFree) {
+    // 멈추면 다시 손 안 대고 듣기로 돌아갑니다.
+    wantListen = true;
+    keepListening(700);
+  }
+}
+
+function showMusicHintOnce() {
+  if (store.get('fa_music_hint', '') === '1') return;
+  store.set('fa_music_hint', '1');
+  showHint('음악 나오는 동안엔 화면을 눌러서 말해 주세요', 9000);
+}
+
+/* ---------- 목록 재생 ---------- */
+function startList(list, label) {
+  const items = (list || []).filter((x) => /^[A-Za-z0-9_-]{11}$/.test(x));
+  if (!items.length || !ytP || !ytReady) return false;
+  ytList = items;
+  setMusicTitle(label);
+  openMusicBar(barBig);
+  hideMusicTap();
+  ytErrorCount = 0;
+  try { ytP.loadPlaylist(items, 0, 0); }
+  catch (e) {
+    try { ytP.loadPlaylist(items.join(',')); } catch (e2) { return false; }
+  }
+  // 브라우저가 소리 있는 자동재생을 막으면(첫 재생) 한 번 눌러 달라고 합니다.
+  clearTimeout(autoplayWatch);
+  autoplayWatch = setTimeout(() => {
+    const st = safeState();
+    if (ytPlaying || st === 1 || st === 3) return;
+    showMusicTap('▶', '한 번 눌러 주세요', 'tap');
+  }, 2600);
+  return true;
+}
+
+/* ---------- 검색 (API 키 없이) ---------- */
+async function searchSongs(q) {
+  if (!q) return [];
+  for (const tpl of MUSIC.SEARCH) {
+    let ctrl = null, timer = null;
+    try {
+      ctrl = new AbortController();
+      timer = setTimeout(() => ctrl.abort(), 4500);
+      const r = await fetch(tpl.replace('{q}', encodeURIComponent(q)), { signal: ctrl.signal })
+        .finally(() => clearTimeout(timer));
+      if (!r.ok) continue;
+      const d = await r.json();
+      const ids = (d.items || [])//
+        .filter((it) => it && it.type === 'stream' && typeof it.url === 'string' && /[?&]v=([A-Za-z0-9_-]{11})/.test(it.url))
+        .filter((it) => (typeof it.duration === 'number' ? it.duration > 60 : true))
+        .map((it) => it.url.match(/[?&]v=([A-Za-z0-9_-]{11})/)[1]);
+      const uniq = [...new Set(ids)].slice(0, 4);
+      if (uniq.length) return uniq;
+    } catch (e) { /* 다음 검색처로 */ }
+    finally { clearTimeout(timer); }
+  }
+  return [];
+}
+
+/* ---------- 명령 실행 ---------- */
+async function musicSay(query) {
+  const q = (query || '').trim();
+  if (!q) {
+    setState('thinking');
+    showCaption('잔잔한 음악 준비하는 중이에요…');
+    const ok = await ensurePlayer();
+    if (!ok) return musicFail('');
+    startList(MUSIC.DEFAULT, MUSIC.DEFAULT_LABEL);
+    speak(`${MUSIC.DEFAULT_LABEL} 틀게요.`);
+    return;
+  }
+
+  const preset = MUSIC.PRESETS.find((p) => p.re.test(q));
+  if (preset) {
+    setState('thinking');
+    showCaption(`${preset.label} 준비하는 중이에요…`);
+    const ok = await ensurePlayer();
+    if (!ok) return musicFail(preset.label);
+    startList(preset.list, preset.label);
+    speak(`${preset.label} 틀게요.`);
+    return;
+  }
+
+  setState('thinking');
+  showCaption(`"${q}" 찾는 중이에요…`);
+  const found = searchSongs(q);          // 플레이어 준비와 동시에 찾습니다
+  const ok = await ensurePlayer();
+  const ids = await found;
+  if (!ok) return musicFail(q);
+  if (!ids.length) {
+    setState('idle');
+    speak(`"${q}"는 바로 못 찾아서 유튜브에서 찾아볼게요.`);
+    openLink('https://www.youtube.com/results?search_query=' + encodeURIComponent(q), '▶ 유튜브에서 "' + q + '"');
+    return;
+  }
+  startList(ids, q);
+  speak(`"${q}" 틀게요.`);
+}
+
+function musicFail(q) {
+  setState('error');
+  setTimeout(() => { if (state === 'error') setState('idle'); }, 2400);
+  speak('유튜브를 못 불러왔어요. 대신 유튜브에서 찾아볼게요.');
+  openLink('https://www.youtube.com/results?search_query=' + encodeURIComponent(q || MUSIC.DEFAULT_LABEL), '▶ 유튜브에서 찾기');
+}
+
+function musicPauseCmd() {
+  const st = safeState();
+  if (ytReady && ytP && (st === 1 || st === 3 || ytPlaying)) {
+    try { ytP.pauseVideo(); } catch (e) {}
+    speak('멈췄어요.');
+    return;
+  }
+  if (ytReady && ytP && st === 2) { speak('이미 멈춰 있어요.'); return; }
+  stopSpeaking();                     // 나오는 소리가 없으면 그냥 조용히
+}
+
+async function musicResumeCmd() {
+  if (ytReady && ytP && ytList.length) {
+    hideMusicTap();
+    try { ytP.playVideo(); } catch (e) {}
+    speak('다시 틀게요.');
+    return;
+  }
+  await musicSay('');
+}
+
+function musicStepCmd(dir) {
+  if (!(ytReady && ytP) || !ytList.length) {
+    speak('지금은 음악이 없어요. "음악 틀어"라고 말해 주세요.');
+    return;
+  }
+  try { if (dir > 0) ytP.nextVideo(); else ytP.previousVideo(); } catch (e) {}
+  speak(dir > 0 ? '다음 곡이에요.' : '이전 곡이에요.');
+  setTimeout(refreshTitle, 900);
+}
+
+function musicStopCmd() {
+  if (ytReady && ytP) { try { ytP.stopVideo(); } catch (e) {} }
+  setPlayingState(false);
+  hideMusicTap();
+  closeMusicBar();
+  speak('음악 끌게요.');
+  if (handsFree) { wantListen = true; keepListening(800); }
+}
+
+function musicVolumeCmd(dir) {
+  ytVolume = clamp(ytVolume + dir * 15, 0, 100);
+  applyVolume();
+  if (!(ytReady && ytP)) { speak('음악을 먼저 틀어 주세요.'); return; }
+  speak(dir > 0 ? '소리 키웠어요.' : '소리 줄였어요.');
+}
+
+/* ---------- 바 조작 (손가락) ---------- */
+musicBarEl.addEventListener('click', (e) => { e.stopPropagation(); });
+musicToggleEl.addEventListener('click', (e) => {
+  e.stopPropagation();
+  unlockAudio();
+  toggleMusicBar();
+});
+musicTapEl.addEventListener('click', (e) => {
+  e.stopPropagation();
+  unlockAudio();
+  hideMusicTap();
+  try { if (ytP) ytP.playVideo(); } catch (err) {}
+  applyVolume();
+});
 
 /* ============================================================
    7. 얼굴 애니메이션
@@ -1452,18 +2146,25 @@ function tick(now) {
   lastNow = now;
   const t = now / 1000;
 
-  /* 숨쉬기 (아주 약하게) */
+  /* 숨쉬기 (아주 약하게) — 음악이 나오면 그 박자에 맞춰 가볍게 흔들립니다 */
   const breath = Math.sin(t / 2.7);
+  const musicSway = ytPlaying ? Math.sin(t * (2 * Math.PI / 1.1)) * 2.2 : 0;
   faceWrap.style.transform =
-    `translate3d(0,${(breath * 4 + (state === 'speaking' ? Math.sin(t * 2.2) * 1.4 : 0)).toFixed(2)}px,0)`
+    `translate3d(${musicSway.toFixed(2)}px,${(breath * 4 + (state === 'speaking' ? Math.sin(t * 2.2) * 1.4 : 0) + musicSway * 0.6).toFixed(2)}px,0)`
     + ` scale(${(1 + breath * 0.006).toFixed(4)})`;
 
   /* ---- 포켓몬: 상태마다 몸짓이 다릅니다 ---- */
   if (document.body.dataset.skin === 'pokemon') {
     let tx = 0, ty = 0, trot = 0, tsc = 1;
     if (state === 'idle') {
-      ty = Math.sin(t / 2.6) * 2;                      // 아주 느린 들썩임
-      trot = Math.sin(t * 0.5) * 1.6;                  // 가끔 좌우로 기울기
+      if (ytPlaying) {                                 // 음악에 맞춰 약 1.1초 주기로 들썩
+        ty = Math.sin(t * (2 * Math.PI / 1.1)) * 3.4;
+        trot = Math.sin(t * (2 * Math.PI / 2.2)) * 2.6;
+        tsc = 1 + Math.abs(Math.sin(t * (2 * Math.PI / 1.1))) * 0.012;
+      } else {
+        ty = Math.sin(t / 2.6) * 2;                     // 아주 느린 들썩임
+        trot = Math.sin(t * 0.5) * 1.6;                 // 가끔 좌우로 기울기
+      }
     } else if (state === 'listening') {
       ty = Math.sin(t / 2.2) * 1.2;
       tsc = 1.05;                                      // 살짝 앞으로
@@ -1591,7 +2292,7 @@ requestAnimationFrame(tick);
 let suppressClick = false;
 
 async function onTap(e) {
-  if (e.target.closest('button, a, form, input, #settings')) return;
+  if (e.target.closest('button, a, form, input, #settings, #musicBar')) return;
   if (suppressClick) { suppressClick = false; return; }
 
   await unlockAudio();
@@ -1604,7 +2305,8 @@ async function onTap(e) {
   look.tx = clamp((e.clientX - (r.left + r.width / 2)) / r.width * 26, -9, 9);
   look.ty = clamp((e.clientY - (r.top + r.height / 2)) / r.height * 20, -6, 6);
 
-  if (speaking) { stopSpeaking(); return; }
+  if (speaking && !ytPlaying) { stopSpeaking(); return; }
+  if (speaking && ytPlaying) stopSpeaking();      // 음악 중엔 말을 끊고 바로 듣기
 
   if (!SR) {
     speak('이 브라우저는 음성 인식을 지원하지 않아요. 글로 말해 주세요.');
@@ -1620,7 +2322,18 @@ async function onTap(e) {
     return;
   }
 
-  if (!wantListen || !listening) startListening();
+  if (ytPlaying) {                         // 음악 재생 중: 눌러서 한 마디
+    if (!listening) startListening({ oneShot: true });
+    return;
+  }
+
+  if (handsFree) {                         // 계속 듣기: 끊겼으면 살리기만 합니다
+    wantListen = true;
+    if (!listening) startListening();
+    return;
+  }
+
+  if (!wantListen || !listening) startListening({ oneShot: true });
 }
 document.addEventListener('click', onTap);
 
@@ -1673,6 +2386,12 @@ function paintCharSeg() {
     b.classList.toggle('on', b.dataset.char === charChoice);
   });
 }
+let hfChoice = handsFree;
+function paintListenSeg() {
+  listenSeg.querySelectorAll('button').forEach((b) => {
+    b.classList.toggle('on', (b.dataset.hf === '1') === !!hfChoice);
+  });
+}
 function openSettings() {
   setNameIn.value = charName;
   setCityIn.value = cityName;
@@ -1680,18 +2399,27 @@ function openSettings() {
   setPokeIn.placeholder = `${pokeId} 또는 blissey`;
   charChoice = skin;
   paintCharSeg();
+  hfChoice = handsFree;
+  paintListenSeg();
+  setAiKeyIn.value = aiKey;
   settingsEl.classList.add('open');
   setTimeout(() => setNameIn.focus(), 220);
 }
 function closeSettings() {
   settingsEl.classList.remove('open');
-  setNameIn.blur(); setCityIn.blur(); setPokeIn.blur();
+  setNameIn.blur(); setCityIn.blur(); setPokeIn.blur(); setAiKeyIn.blur();
 }
 charSeg.addEventListener('click', (e) => {
   const b = e.target.closest('button[data-char]');
   if (!b) return;
   charChoice = b.dataset.char;
   paintCharSeg();
+});
+listenSeg.addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-hf]');
+  if (!b) return;
+  hfChoice = b.dataset.hf === '1';
+  paintListenSeg();
 });
 settingsEl.addEventListener('click', (e) => { if (e.target === settingsEl) closeSettings(); });
 $('#setCancel').addEventListener('click', closeSettings);
@@ -1700,13 +2428,36 @@ $('#setSave').addEventListener('click', async () => {
   const nm = setNameIn.value.trim().slice(0, 12);
   const cityRaw = setCityIn.value.trim();
   const pokeRaw = setPokeIn.value.trim();
+  const keyRaw = setAiKeyIn.value.trim();
   const nameChanged = !!nm && nm !== charName;
   const cityChanged = !!cityRaw && cityRaw !== cityName;
   const skinChanged = charChoice !== skin;
   const pokeChanged = !!pokeRaw;
+  const hfChanged = !!hfChoice !== handsFree;
+  const keyChanged = keyRaw !== aiKey;
 
   closeSettings();
   if (nameChanged) applyName(nm, false);
+
+  // 계속 듣기 켜기/끄기
+  if (hfChanged) {
+    handsFree = !!hfChoice;
+    store.set('fa_handsfree', handsFree ? '1' : '0');
+    if (handsFree && !ytPlaying) { wantListen = true; keepListening(600); }
+    if (!handsFree) {
+      wantListen = false;
+      clearTimeout(restartTimer);
+      if (rec && listening) { try { rec.stop(); } catch (e) {} }
+    }
+  }
+
+  // AI 키 (Gemini) — 이 폰 localStorage 에만 저장합니다
+  if (keyChanged) {
+    aiKey = keyRaw;
+    store.set('fa_ai_key', aiKey);
+    if (!aiKey) { aiModel = ''; store.set('fa_ai_model', ''); }
+    showHint(aiKey ? 'AI 키를 저장했어요. 이제 모르는 것도 물어보면 대답해요.' : 'AI 키를 지웠어요.', 9000);
+  }
 
   let said = false;
   if (cityChanged) {
@@ -1766,6 +2517,10 @@ document.body.dataset.skin = skin;
 if (skin === 'pokemon') spriteLoad(pokeId);
 document.title = charName + ' · 얼굴 비서';
 nameEl.textContent = charName;
+document.body.dataset.music = 'off';
+document.body.dataset.playing = '0';
+setBarHeight(0);
+if (handsFree) wantListen = true;        // 첫 탭 뒤로는 손 안 대고 듣기
 
 /* 데모 모드: index.html?demo=listening / thinking / speaking / alert / error / timer / happy / settings */
 const demo = new URLSearchParams(location.search).get('demo');
@@ -1788,6 +2543,38 @@ window.__fa = {
   pokeName: () => pokeName,
   setSkin,
   openSettings, pet,
+  handsFree: () => handsFree,
+  setHandsFree: (v) => { handsFree = !!v; store.set('fa_handsfree', handsFree ? '1' : '0'); },
+  hasAiKey: () => !!aiKey,
+  ai: () => ({ key: !!aiKey, model: aiModel, busy: aiBusy }),
+  askAI, answerWithAI,
+  setAiKey: (k) => { aiKey = k || ''; store.set('fa_ai_key', aiKey); },
+  recState: () => ({ wantListen, listening, oneShot, handsFree }),
+  music: () => ({
+    bar: document.body.dataset.music,
+    playing: ytPlaying,
+    ready: ytReady,
+    dead: ytDead,
+    volume: ytVolume,
+    label: ytLabel,
+    list: ytList.slice(),
+    title: musicTitleEl.textContent,
+    barH: getComputedStyle(document.documentElement).getPropertyValue('--musicH').trim(),
+    barCls: musicBarEl.className,
+    playerState: safeState(),
+    errors: ytErrorCount,
+    lastError: ytLastError
+  }),
+  musicSay, musicPauseCmd, musicResumeCmd, musicStopCmd, musicStepCmd, musicVolumeCmd,
+  searchSongs,
+  musicDemo: (on, big) => {
+    if (on === false) { setPlayingState(false); hideMusicTap(); closeMusicBar(); return; }
+    ytList = MUSIC.DEFAULT.slice();
+    setMusicTitle(MUSIC.DEFAULT_LABEL);
+    openMusicBar(!!big);
+    document.body.dataset.playing = '1';
+    ytPlaying = true;
+  },
   previewWeather: (when) => fetchWeather().then(wx => buildWeatherText(wx, when)),
   previewDust: () => fetchWeather().then(wx => dustText(wx))
 };
@@ -1807,6 +2594,7 @@ if (demo) {
     showCaption('⏳ 1:52');
   }
   if (demo === 'settings') openSettings();
+  if (demo === 'music' || demo === 'music-big') window.__fa.musicDemo(true, demo === 'music-big');
 }
 </script>
 </body>

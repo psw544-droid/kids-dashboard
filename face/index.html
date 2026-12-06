@@ -522,10 +522,11 @@ const AI = {
   // 앞에서부터 시도하고, 모델이 없거나 이름이 틀렸을 때만 다음 것으로 넘어갑니다.
   MODELS: ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'],
   SYSTEM: '너는 사용자 집에서 돌아가는 작은 데스크 비서다. 한국어로 짧고 다정하게, 소리 내어 읽기 좋게 2문장 이내로 답한다. 모르면 모른다고 한다. 이모지·마크다운·목록 기호 쓰지 않는다. 반드시 존댓말로 답한다.',
-  TIMEOUT: 15000,
+  TIMEOUT: 12000,
   MAX_TOKENS: 300,
   TEMPERATURE: 0.7
 };
+let aiModelsCache = store.get('fa_ai_models', '');
 let aiModel = store.get('fa_ai_model', '');     // 마지막으로 성공한 모델
 let aiBusy = false;                             // 동시 요청 방지
 
@@ -534,14 +535,17 @@ let aiBusy = false;                             // 동시 요청 방지
 function modelScore(name) {
   const v = (name.match(/(\d+(?:\.\d+)?)-flash/) || [])[1];
   let s = v ? parseFloat(v) : 0;
-  if (/flash-lite/.test(name)) s -= 0.01;
+  if (/flash-lite/.test(name)) s += 0.3;   // 가벼운 모델이 덜 붐벼서 먼저 시도
   if (/preview|exp|thinking|image|tts|audio|live|embedding/i.test(name)) s -= 100;
   return s;
 }
 async function discoverModels(viaQuery = false) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 8000);
   try {
     const url = 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=200' + (viaQuery ? '&key=' + encodeURIComponent(aiKey) : '');
-    const res = await fetch(url, viaQuery ? {} : { headers: { 'x-goog-api-key': aiKey } });
+    const res = await fetch(url, viaQuery ? { signal: ctrl.signal } : { headers: { 'x-goog-api-key': aiKey }, signal: ctrl.signal })
+      .finally(() => clearTimeout(timer));
     if (!res.ok) {
       if (!viaQuery && res.status >= 400) return discoverModels(true);
       return { ok: false, code: res.status };
@@ -1414,7 +1418,8 @@ async function askAI(text) {
 
   aiBusy = true;
   setState('thinking');
-  const order = aiModel ? [aiModel, ...AI.MODELS.filter((m) => m !== aiModel)] : AI.MODELS.slice();
+  let sawServerError = false;
+  const order = (aiModel ? [aiModel, ...AI.MODELS.filter((m) => m !== aiModel)] : AI.MODELS.slice()).slice(0, 4);
   try {
     for (const model of order) {
       const r = await callGemini(model, text);
@@ -1428,14 +1433,15 @@ async function askAI(text) {
       if (r.keyErr) return { ok: false, reason: 'key' };
       if (r.code === 404 || r.code === 400 || r.modelErr) continue;    // 모델 문제 → 다음 것으로
       if (r.code === 401 || r.code === 403) return { ok: false, reason: 'key' };
-      if (r.code && r.code >= 500) continue;                            // 서버가 붐비면 다른 모델로
+      if (r.code && r.code >= 500) { sawServerError = true; continue; }   // 서버가 붐비면 다른 모델로
       return { ok: false, reason: 'fail' };
     }
-    // 여기까지 왔다면 모델이 붐비거나(503) 이름이 안 맞았을 때입니다.
-    // 키로 실제 쓸 수 있는 모델 목록을 받아 한 번 더 시도합니다.
+    // 서버가 붐볐다면 모델 목록을 뒤질 필요 없이 바로 알려 줍니다.
+    if (sawServerError) return { ok: false, reason: 'busy' };
+    // 이름이 안 맞았을 때: 키로 실제 쓸 수 있는 모델 목록을 받아 한 번 더 시도합니다.
     const found = await discoverModels();
     if (found.ok && found.models.length) {
-      for (const model of found.models) {
+      for (const model of found.models.slice(0, 4)) {
         if (order.includes(model)) continue;
         const r = await callGemini(model, text);
         if (r.ok) { aiModel = model; store.set('fa_ai_model', model); return { ok: true, text: r.text }; }
@@ -1466,10 +1472,16 @@ async function answerWithAI(text, fallback) {
     case 'quota':  speak('오늘은 무료 한도를 다 썼어요. 내일 다시 해 주세요.'); return;
     case 'offline':
     case 'network':
-    case 'timeout': speak('인터넷이 잠깐 막혔어요. 다시 한 번 말해 주세요.'); return;
+    case 'timeout':
+      speak('인터넷이 잠깐 막혔어요. 다시 한 번 말해 주세요.');
+      if (lastAiError) showHint(`AI 오류: ${String(lastAiError).slice(0, 70)}`, 9000);
+      return;
     case 'key':    speak('AI 키가 맞지 않는 것 같아요. 설정에서 다시 확인해 주세요.'); return;
     case 'busy':   speak('지금 구글 쪽이 붐벼서 대답을 못 했어요. 잠시 뒤에 다시 물어봐 주세요.'); return;
-    case 'model':  speak('AI 모델에 연결하지 못했어요. 키를 다시 확인해 주세요.'); return;
+    case 'model':
+      speak('AI 모델에 연결하지 못했어요. 키를 다시 확인해 주세요.');
+      if (lastAiError) showHint(`AI 오류: ${String(lastAiError).slice(0, 70)}`, 9000);
+      return;
     default:       speak(fallback ? fallback() : '지금은 대답을 못 했어요. 다시 물어봐 주세요.');
   }
 }
@@ -2501,15 +2513,13 @@ $('#setAiTest').addEventListener('click', async () => {
   if (!key) { msg.textContent = '먼저 키를 붙여넣고 저장해 주세요.'; return; }
   aiKey = key;
   msg.textContent = '확인하는 중…';
-  const found = await discoverModels();
-  if (!found.ok) {
-    msg.textContent = `모델 목록을 못 받았어요 (${found.code ? 'HTTP ' + found.code : (found.reason || '실패')}). ${lastAiError.slice(0, 80)}`;
-    return;
-  }
-  if (!found.models.length) { msg.textContent = '이 키로 쓸 수 있는 모델이 없어요. AI Studio에서 키를 다시 만들어 보세요.'; return; }
+  const tried = AI.MODELS.slice();
+  let found = { ok: false, models: [] };
+  if (aiModelsCache) found = { ok: true, models: aiModelsCache.split('|').filter(Boolean) };
+  const candidates = (tried.concat(found.models)).filter((m, i, a) => m && a.indexOf(m) === i).slice(0, 5);
   let lastTxt = '';
-  for (const model of found.models.slice(0, 4)) {
-    msg.textContent = `${model} 확인 중…`;
+  for (const model of candidates) {
+    msg.textContent = `${model} 확인 중… (${lastTxt ? '앞 모델 실패, 다음 시도' : '시도 중'})`;
     const r = await callGemini(model, '안녕이라고 한 마디만 해 주세요.');
     if (r.ok) {
       aiModel = model; store.set('fa_ai_model', model);

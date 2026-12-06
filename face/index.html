@@ -520,7 +520,7 @@ let aiKey = store.get('fa_ai_key', '');                      // AI 키 (지금�
 const AI = {
   ENDPOINT: 'https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent',
   // 앞에서부터 시도하고, 모델이 없거나 이름이 틀렸을 때만 다음 것으로 넘어갑니다.
-  MODELS: ['gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'],
+  MODELS: ['gemini-2.5-flash-lite', 'gemini-2.5-flash', 'gemini-2.0-flash-lite', 'gemini-2.0-flash', 'gemini-1.5-flash'],
   SYSTEM: '너는 사용자 집에서 돌아가는 작은 데스크 비서다. 한국어로 짧고 다정하게, 소리 내어 읽기 좋게 2문장 이내로 답한다. 모르면 모른다고 한다. 이모지·마크다운·목록 기호 쓰지 않는다. 반드시 존댓말로 답한다.',
   TIMEOUT: 12000,
   MAX_TOKENS: 300,
@@ -1419,7 +1419,8 @@ async function askAI(text) {
   aiBusy = true;
   setState('thinking');
   let sawServerError = false;
-  const order = (aiModel ? [aiModel, ...AI.MODELS.filter((m) => m !== aiModel)] : AI.MODELS.slice()).slice(0, 4);
+  let sawQuotaError = false;
+  const order = (aiModel ? [aiModel, ...AI.MODELS.filter((m) => m !== aiModel)] : AI.MODELS.slice()).slice(0, 5);
   try {
     for (const model of order) {
       const r = await callGemini(model, text);
@@ -1428,7 +1429,7 @@ async function askAI(text) {
         store.set('fa_ai_model', model);
         return { ok: true, text: r.text };
       }
-      if (r.code === 429) return { ok: false, reason: 'quota' };
+      if (r.code === 429) { sawQuotaError = true; continue; }            // 이 모델 한도 초과 → 다른 모델로
       if (r.reason === 'timeout' || r.reason === 'network') return { ok: false, reason: r.reason };
       if (r.keyErr) return { ok: false, reason: 'key' };
       if (r.code === 404 || r.code === 400 || r.modelErr) continue;    // 모델 문제 → 다음 것으로
@@ -1437,21 +1438,22 @@ async function askAI(text) {
       return { ok: false, reason: 'fail' };
     }
     // 서버가 붐볐다면 모델 목록을 뒤질 필요 없이 바로 알려 줍니다.
-    if (sawServerError) return { ok: false, reason: 'busy' };
-    // 이름이 안 맞았을 때: 키로 실제 쓸 수 있는 모델 목록을 받아 한 번 더 시도합니다.
+    if (sawServerError && !sawQuotaError) return { ok: false, reason: 'busy' };
+    // 이름이 안 맞았거나 일부 모델 한도가 막혔을 때: 키로 실제 쓸 수 있는 모델 목록을 받아 한 번 더 시도합니다.
     const found = await discoverModels();
     if (found.ok && found.models.length) {
-      for (const model of found.models.slice(0, 4)) {
+      for (const model of found.models.slice(0, 6)) {
         if (order.includes(model)) continue;
         const r = await callGemini(model, text);
         if (r.ok) { aiModel = model; store.set('fa_ai_model', model); return { ok: true, text: r.text }; }
-        if (r.code === 429) return { ok: false, reason: 'quota' };
+        if (r.code === 429) { sawQuotaError = true; continue; }
         if (r.keyErr) return { ok: false, reason: 'key' };
         if (r.reason === 'timeout' || r.reason === 'network') return { ok: false, reason: r.reason };
       }
     } else if (found.code === 400 || found.code === 401 || found.code === 403) {
       return { ok: false, reason: 'key' };
     }
+    if (sawQuotaError) return { ok: false, reason: 'quota' };
     if (/HTTP 5\d\d/.test(lastAiError || '')) return { ok: false, reason: 'busy' };
     return { ok: false, reason: 'model' };
   } finally {
@@ -2516,8 +2518,10 @@ $('#setAiTest').addEventListener('click', async () => {
   const tried = AI.MODELS.slice();
   let found = { ok: false, models: [] };
   if (aiModelsCache) found = { ok: true, models: aiModelsCache.split('|').filter(Boolean) };
-  const candidates = (tried.concat(found.models)).filter((m, i, a) => m && a.indexOf(m) === i).slice(0, 5);
+  else found = await discoverModels();
+  const candidates = (tried.concat(found.models || [])).filter((m, i, a) => m && a.indexOf(m) === i).slice(0, 8);
   let lastTxt = '';
+  let sawQuota = false;
   for (const model of candidates) {
     msg.textContent = `${model} 확인 중… (${lastTxt ? '앞 모델 실패, 다음 시도' : '시도 중'})`;
     const r = await callGemini(model, '안녕이라고 한 마디만 해 주세요.');
@@ -2526,10 +2530,15 @@ $('#setAiTest').addEventListener('click', async () => {
       msg.textContent = `성공! ${model} 로 연결됐어요. "${r.text.slice(0, 40)}"`;
       return;
     }
+    if (r.code === 429) sawQuota = true;
     lastTxt = `${r.code ? 'HTTP ' + r.code : r.reason}: ${(r.text || lastAiError || '').slice(0, 90)}`;
-    if (r.code === 429 || r.keyErr) break;
+    if (r.keyErr) break;
   }
-  msg.textContent = `실패 — ${lastTxt || '응답이 비었어요'}`;
+  if (sawQuota) {
+    msg.textContent = `실패 (무료 한도 429) — 이 키로 열린 모델들의 무료 한도가 0이거나 다 찼어요. Google AI Studio에서 새 프로젝트로 키를 만들거나 결제 설정을 확인해 주세요.`;
+  } else {
+    msg.textContent = `실패 — ${lastTxt || '응답이 비었어요'}`;
+  }
 });
 
 $('#setSave').addEventListener('click', async () => {

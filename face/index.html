@@ -1,0 +1,1766 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#06070b">
+<meta name="description" content="남는 폰을 얼굴 비서로. 날씨·시간·타이머·음악·검색을 말로.">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="래빗">
+<meta name="format-detection" content="telephone=no">
+<title>래빗 · 얼굴 비서</title>
+<!-- 홈 화면 아이콘 (외부 파일 없이 SVG 한 장) -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Crect width='200' height='200' rx='44' fill='%2307080c'/%3E%3Cellipse cx='68' cy='100' rx='26' ry='30' fill='%23f7f1e6'/%3E%3Cellipse cx='132' cy='100' rx='26' ry='30' fill='%23f7f1e6'/%3E%3Ccircle cx='68' cy='102' r='14' fill='%23121a26'/%3E%3Ccircle cx='132' cy='102' r='14' fill='%23121a26'/%3E%3Ccircle cx='63' cy='96' r='4.5' fill='%23fff'/%3E%3Ccircle cx='127' cy='96' r='4.5' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Crect width='200' height='200' rx='44' fill='%2307080c'/%3E%3Cellipse cx='68' cy='100' rx='26' ry='30' fill='%23f7f1e6'/%3E%3Cellipse cx='132' cy='100' rx='26' ry='30' fill='%23f7f1e6'/%3E%3Ccircle cx='68' cy='102' r='14' fill='%23121a26'/%3E%3Ccircle cx='132' cy='102' r='14' fill='%23121a26'/%3E%3Ccircle cx='63' cy='96' r='4.5' fill='%23fff'/%3E%3Ccircle cx='127' cy='96' r='4.5' fill='%23fff'/%3E%3C/svg%3E">
+<style>
+  :root{
+    --bg:#06070b;
+    --ink:#e8eef7;
+    --dim:#8b98ac;
+    --ring:#2b3646;
+    --accent:#7fe6ff;
+    --warm:#ffc978;
+  }
+  *{box-sizing:border-box}
+  html,body{
+    margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);
+    font-family:"Pretendard","Apple SD Gothic Neo","Noto Sans KR",system-ui,-apple-system,sans-serif;
+    -webkit-font-smoothing:antialiased;
+    -webkit-tap-highlight-color:transparent;
+    -webkit-user-select:none;user-select:none;
+    overscroll-behavior:none;touch-action:manipulation;
+  }
+  body{position:fixed;inset:0}
+
+  /* ---------- 배경 ---------- */
+  #stage{
+    position:absolute;inset:0;display:grid;place-items:center;
+    padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    background:radial-gradient(120% 85% at 50% 34%, #16202c 0%, #0a0e15 46%, #05060a 100%);
+  }
+  #halo{
+    position:absolute;left:50%;top:50%;width:min(160vw,160vh);aspect-ratio:1;
+    transform:translate(-50%,-50%);border-radius:50%;pointer-events:none;opacity:.9;
+    background:radial-gradient(circle, rgba(126,190,255,.085) 0%, rgba(126,190,255,.03) 38%, rgba(0,0,0,0) 66%);
+    transition:opacity 1s ease, background 1s ease;
+  }
+  body[data-state="speaking"] #halo,
+  body[data-state="alert"] #halo{background:radial-gradient(circle, rgba(255,201,120,.12) 0%, rgba(255,201,120,.035) 40%, rgba(0,0,0,0) 68%)}
+  body[data-state="error"] #halo{background:radial-gradient(circle, rgba(255,122,122,.10) 0%, rgba(255,122,122,.03) 40%, rgba(0,0,0,0) 68%)}
+
+  /* ---------- 얼굴 ---------- */
+  #charArea{
+    position:relative;display:grid;place-items:center;
+    transform:translateY(-1.5vh);
+  }
+  #faceWrap{
+    position:relative;width:min(94vw,74vh);aspect-ratio:1;
+    will-change:transform;
+  }
+  #faceSvg{width:100%;height:100%;display:block;overflow:visible}
+
+
+  /* ---------- 타이머 진행 막대 ---------- */
+  #timerBar{
+    position:fixed;left:0;right:0;bottom:0;height:3px;z-index:4;
+    background:rgba(255,201,120,.07);opacity:0;transition:opacity .45s ease;
+  }
+  #timerBar.on{opacity:1}
+  #timerBar i{
+    display:block;height:100%;width:100%;transform-origin:left center;transform:scaleX(1);
+    background:linear-gradient(90deg,#ffd79a,#ffb27a);transition:transform .95s linear;
+  }
+
+  /* ---------- 포켓몬 캐릭터 ---------- */
+  #pokeWrap{
+    position:relative;display:none;place-items:center;
+    width:min(54vmin, 340px);aspect-ratio:1;
+  }
+  body[data-skin="pokemon"] #pokeWrap{display:grid}
+  body[data-skin="pokemon"] #faceWrap{display:none}
+  body[data-skin="face"] #pokeWrap{display:none}
+  #pokeSprite{
+    width:100%;height:100%;object-fit:contain;
+    image-rendering:pixelated;image-rendering:-moz-crisp-edges;
+    -webkit-user-drag:none;user-select:none;pointer-events:none;
+    filter:drop-shadow(0 16px 26px rgba(0,0,0,.5));
+    will-change:transform;transform-origin:50% 92%;
+  }
+  body[data-state="error"] #pokeSprite{filter:drop-shadow(0 16px 26px rgba(0,0,0,.5)) saturate(.4) brightness(.8)}
+
+  #pokeWave, #pokeDots{
+    position:absolute;left:0;right:0;bottom:-13%;
+    display:flex;justify-content:center;align-items:flex-end;gap:7px;
+    height:28px;opacity:0;transition:opacity .35s ease;pointer-events:none;
+  }
+  #pokeWave i{width:7px;height:8px;border-radius:4px;background:#7fe6ff;animation:pokeWaveBar .95s ease-in-out infinite}
+  #pokeWave i:nth-child(2){animation-delay:.13s}
+  #pokeWave i:nth-child(3){animation-delay:.26s}
+  #pokeWave i:nth-child(4){animation-delay:.39s}
+  #pokeWave i:nth-child(5){animation-delay:.52s}
+  @keyframes pokeWaveBar{0%,100%{height:7px;opacity:.5}50%{height:26px;opacity:1}}
+  body[data-state="listening"] #pokeWave{opacity:1}
+
+  #pokeDots i{width:9px;height:9px;border-radius:50%;background:#c7d5ff;animation:pokeDot 1.15s ease-in-out infinite}
+  #pokeDots i:nth-child(2){animation-delay:.18s}
+  #pokeDots i:nth-child(3){animation-delay:.36s}
+  @keyframes pokeDot{0%,100%{opacity:.22;transform:translateY(0)}50%{opacity:1;transform:translateY(-6px)}}
+  body[data-state="thinking"] #pokeDots{opacity:1}
+
+  /* ---------- 이름 · 안내문 · 자막 ---------- */
+  #name{
+    position:absolute;left:50%;bottom:-10%;width:max-content;transform:translateX(-50%);
+    white-space:nowrap;text-align:center;
+    font-size:13.5px;letter-spacing:.18em;text-indent:.18em;
+    color:rgba(200,216,236,.46);opacity:0;transition:opacity .9s ease;pointer-events:none;
+  }
+  #caption{
+    position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 40px);
+    margin:0 auto;max-width:620px;padding:0 28px;text-align:center;
+    font-size:16.5px;line-height:1.55;color:#dde6f2;letter-spacing:-.01em;
+    text-shadow:0 2px 16px rgba(0,0,0,.95);
+    opacity:0;transition:opacity .45s ease;pointer-events:none;
+    display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;
+  }
+  #caption.show{opacity:.93}
+  #caption.interim{opacity:.5;font-size:15px}
+  #hint{
+    position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 96px);
+    text-align:center;font-size:13px;color:rgba(160,175,196,.62);
+    opacity:0;transition:opacity .8s ease;pointer-events:none;
+  }
+  #hint.show{opacity:1}
+
+  /* ---------- 버튼 ---------- */
+  #typeBtn{
+    position:fixed;right:calc(env(safe-area-inset-right) + 14px);top:calc(env(safe-area-inset-top) + 14px);
+    width:46px;height:46px;border-radius:50%;border:1px solid rgba(190,210,235,.14);
+    background:rgba(255,255,255,.035);color:rgba(210,224,242,.55);
+    display:grid;place-items:center;padding:0;cursor:pointer;
+    transition:opacity .5s ease,background .3s;z-index:6;
+  }
+  #typeBtn:active{background:rgba(255,255,255,.1)}
+  #typeBtn svg{width:21px;height:21px;display:block}
+
+  /* ---------- 링크 카드 (새 탭이 막혔을 때) ---------- */
+  #openCard{
+    position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 128px);
+    transform:translate(-50%,10px);
+    display:flex;align-items:center;gap:9px;max-width:86vw;
+    padding:12px 20px;border-radius:999px;
+    background:rgba(126,190,255,.13);border:1px solid rgba(126,190,255,.3);
+    color:#dceeff;font-size:15px;text-decoration:none;white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis;
+    opacity:0;pointer-events:none;transition:opacity .3s ease,transform .3s ease;z-index:7;
+  }
+  #openCard.show{opacity:1;pointer-events:auto;transform:translate(-50%,0)}
+  #openCard b{font-weight:600}
+  #openCard span{color:rgba(220,238,255,.65);font-size:13px}
+
+  /* ---------- 글로 입력하기 ---------- */
+  #inputBar{
+    position:fixed;left:0;right:0;bottom:0;z-index:9;
+    display:flex;gap:8px;align-items:center;
+    padding:10px 12px calc(env(safe-area-inset-bottom) + 10px);
+    background:#0c1017;border-top:1px solid rgba(180,205,235,.1);
+    transform:translateY(110%);transition:transform .28s cubic-bezier(.2,.8,.2,1);
+  }
+  #inputBar.open{transform:translateY(0)}
+  #typeIn{
+    flex:1;min-width:0;height:46px;border-radius:12px;border:1px solid rgba(180,205,235,.14);
+    background:#141a24;color:var(--ink);font-size:16px;padding:0 14px;
+    font-family:inherit;outline:none;-webkit-user-select:text;user-select:text;
+  }
+  #typeIn:focus{border-color:rgba(127,230,255,.45)}
+  #sendBtn{
+    height:46px;padding:0 18px;border-radius:12px;border:0;
+    background:#7fe6ff;color:#062028;font-size:15px;font-weight:700;font-family:inherit;cursor:pointer;
+  }
+  #sendBtn:active{background:#5fd4f0}
+
+  /* ---------- 설정 창 (이름·도시) ---------- */
+  #settings{
+    position:fixed;inset:0;z-index:20;display:grid;place-items:center;padding:22px;
+    background:rgba(3,5,9,.72);opacity:0;pointer-events:none;transition:opacity .25s ease;
+    -webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);
+  }
+  #settings.open{opacity:1;pointer-events:auto}
+  #settingsCard{
+    width:100%;max-width:340px;border-radius:20px;padding:22px 20px 18px;
+    background:#10151d;border:1px solid rgba(170,200,235,.12);
+    box-shadow:0 24px 60px rgba(0,0,0,.6);
+    transform:translateY(8px);transition:transform .25s ease;
+  }
+  #settings.open #settingsCard{transform:translateY(0)}
+  #settingsCard h2{margin:0 0 16px;font-size:16px;font-weight:600;letter-spacing:.02em;color:#dfe8f5}
+  #settingsCard label{display:block;margin:0 0 12px;font-size:12.5px;color:#8d9bb0;letter-spacing:.02em}
+  #settingsCard input{
+    display:block;width:100%;margin-top:6px;height:44px;border-radius:11px;
+    border:1px solid rgba(180,205,235,.14);background:#171e28;color:var(--ink);
+    font-size:16px;padding:0 13px;font-family:inherit;outline:none;
+    -webkit-user-select:text;user-select:text;
+  }
+  #settingsCard input:focus{border-color:rgba(127,230,255,.45)}
+  #settingsCard .note{margin:2px 0 16px;font-size:11.5px;line-height:1.5;color:#69788d}
+  #settingsCard .seg{display:flex;gap:8px;margin:6px 0 14px}
+  #settingsCard .seg button{
+    flex:1;height:44px;border-radius:11px;border:1px solid rgba(180,205,235,.14);
+    background:#171e28;color:#9fb0c6;font-size:14.5px;
+  }
+  #settingsCard .seg button.on{border-color:rgba(127,230,255,.5);background:rgba(127,230,255,.12);color:#dff6ff}
+  #settingsCard .row{display:flex;gap:8px;justify-content:flex-end}
+  #settingsCard button{
+    height:42px;padding:0 18px;border-radius:11px;font-size:14.5px;font-family:inherit;cursor:pointer;
+    border:1px solid rgba(180,205,235,.15);background:transparent;color:#c6d3e4;
+  }
+  #setSave{border:0;background:#7fe6ff;color:#062028;font-weight:700}
+  #setSave:active{background:#5fd4f0}
+
+  /* 가로로 들었을 때: 얼굴만 크게, 글자는 겹치지 않게 */
+  @media (orientation:landscape) and (max-height:560px){
+    #faceWrap{width:min(84vw,66vh);transform:translateY(0)}
+    #name{display:none}
+    #hint{bottom:auto;top:calc(env(safe-area-inset-top) + 16px);font-size:12px}
+    #caption{bottom:calc(env(safe-area-inset-bottom) + 14px);font-size:15px}
+  }
+
+  /* ---------- 쓰다듬기 하트 ---------- */
+  .heart{
+    position:fixed;width:22px;height:22px;color:#ff9fb4;pointer-events:none;z-index:5;
+    opacity:0;animation:heartUp 1.55s cubic-bezier(.2,.7,.3,1) forwards;
+    filter:drop-shadow(0 0 9px rgba(255,140,170,.55));
+  }
+  .heart svg{width:100%;height:100%;display:block}
+  @keyframes heartUp{
+    0%{opacity:0;transform:translate(0,6px) scale(.55)}
+    18%{opacity:.95}
+    100%{opacity:0;transform:translate(var(--dx,0),-132px) scale(1.15)}
+  }
+</style>
+</head>
+<body data-state="idle" data-skin="pokemon">
+<script>try{var _s=localStorage.getItem("fa_skin");if(_s)document.body.dataset.skin=_s;}catch(e){}</script>
+<div id="stage">
+  <div id="halo"></div>
+
+  <div id="charArea">
+  <div id="faceWrap">
+    <svg id="faceSvg" viewBox="0 0 400 400" aria-hidden="true">
+      <defs>
+        <!-- 눈: 위에서 빛이 떨어지는 느낌의 크림색 -->
+        <radialGradient id="gEye" cx="44%" cy="32%" r="74%">
+          <stop offset="0%"  stop-color="#fffdf6"/>
+          <stop offset="60%" stop-color="#f3ead8"/>
+          <stop offset="100%" stop-color="#cfc2ac"/>
+        </radialGradient>
+        <!-- 눈동자 -->
+        <radialGradient id="gPupil" cx="38%" cy="30%" r="80%">
+          <stop offset="0%"  stop-color="#3a4f68"/>
+          <stop offset="52%" stop-color="#17212d"/>
+          <stop offset="100%" stop-color="#060a0f"/>
+        </radialGradient>
+        <!-- 눈 뒤의 은은한 빛 -->
+        <radialGradient id="gGlow">
+          <stop offset="0%"   stop-color="#ffe9c4" stop-opacity=".15"/>
+          <stop offset="55%"  stop-color="#ffe9c4" stop-opacity=".045"/>
+          <stop offset="100%" stop-color="#ffe9c4" stop-opacity="0"/>
+        </radialGradient>
+      </defs>
+
+      <!-- 얼굴 전체 (JS가 숨쉬기 transform을 넣습니다) -->
+      <g id="faceGroup">
+        <!-- 왼쪽 눈 -->
+        <ellipse cx="138" cy="190" rx="104" ry="108" fill="url(#gGlow)"/>
+        <g id="eyesL">
+          <g id="eyeL">
+            <ellipse cx="138" cy="190" rx="46" ry="52" fill="url(#gEye)"/>
+            <g id="pupL">
+              <circle cx="138" cy="190" r="27" fill="url(#gPupil)"/>
+              <circle cx="128" cy="178" r="8.5" fill="#ffffff" opacity=".93"/>
+              <circle cx="149" cy="202" r="4.2" fill="#ffffff" opacity=".5"/>
+            </g>
+          </g>
+        </g>
+        <!-- 오른쪽 눈 -->
+        <ellipse cx="262" cy="190" rx="104" ry="108" fill="url(#gGlow)"/>
+        <g id="eyesR">
+          <g id="eyeR">
+            <ellipse cx="262" cy="190" rx="46" ry="52" fill="url(#gEye)"/>
+            <g id="pupR">
+              <circle cx="262" cy="190" r="27" fill="url(#gPupil)"/>
+              <circle cx="252" cy="178" r="8.5" fill="#ffffff" opacity=".93"/>
+              <circle cx="273" cy="202" r="4.2" fill="#ffffff" opacity=".5"/>
+            </g>
+          </g>
+        </g>
+
+        <!-- 웃는 눈 (쓰다듬기 반응에 0.6초) -->
+        <g id="happyL" opacity="0">
+          <path d="M102 198 Q138 158 174 198" fill="none" stroke="#f7f1e6"
+                stroke-width="9.5" stroke-linecap="round"/>
+        </g>
+        <g id="happyR" opacity="0">
+          <path d="M226 198 Q262 158 298 198" fill="none" stroke="#f7f1e6"
+                stroke-width="9.5" stroke-linecap="round"/>
+        </g>
+
+        <!-- 입: 평소엔 미소, 말할 때 열립니다 -->
+        <path id="smile" d="M182 292 Q200 309 218 292" fill="none"
+              stroke="#f7f1e6" stroke-width="5.5" stroke-linecap="round" opacity=".85"/>
+        <ellipse id="mouth" cx="200" cy="296" rx="15" ry="2" fill="#0a0e14"
+                 stroke="#f7f1e6" stroke-width="3.5" opacity="0"/>
+
+        <!-- 듣는 중 파형 (입 아래) -->
+        <g id="wave" opacity="0">
+          <rect class="wb" x="158" y="344" width="8" height="6" rx="4" fill="#7fe6ff"/>
+          <rect class="wb" x="176" y="344" width="8" height="6" rx="4" fill="#7fe6ff"/>
+          <rect class="wb" x="194" y="344" width="8" height="6" rx="4" fill="#7fe6ff"/>
+          <rect class="wb" x="212" y="344" width="8" height="6" rx="4" fill="#7fe6ff"/>
+          <rect class="wb" x="230" y="344" width="8" height="6" rx="4" fill="#7fe6ff"/>
+        </g>
+      </g>
+    </svg>
+  </div>
+
+  <!-- 포켓몬 캐릭터 (기본값: 해피너스) -->
+  <div id="pokeWrap">
+    <img id="pokeSprite" alt="캐릭터" draggable="false">
+    <div id="pokeWave"><i></i><i></i><i></i><i></i><i></i></div>
+    <div id="pokeDots"><i></i><i></i><i></i></div>
+  </div>
+
+  <div id="name">래빗</div>
+  </div><!-- /charArea -->
+
+  <div id="hint">화면을 한 번 누르고 말을 걸어 보세요</div>
+  <div id="caption" aria-live="polite"></div>
+
+  <!-- 타이머 진행 막대 (화면 맨 아래) -->
+  <div id="timerBar"><i></i></div>
+
+  <a id="openCard" href="#" target="_blank" rel="noopener">
+    <b id="openLabel">열기</b> <span>안 열리면 여기를 누르세요</span>
+  </a>
+
+  <button id="typeBtn" aria-label="글로 말하기">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+      <rect x="3" y="7" width="18" height="11" rx="2.5"/>
+      <path d="M7 11h.01M11 11h.01M15 11h.01M8 14.5h8"/>
+    </svg>
+  </button>
+
+  <form id="inputBar" autocomplete="off">
+    <input id="typeIn" type="text" placeholder="글로 말해 보세요 (예: 오늘 날씨)" autocomplete="off" enterkeyhint="send">
+    <button id="sendBtn" type="submit">보내기</button>
+  </form>
+
+  <!-- 이름·도시 설정 (왼쪽 아래 구석을 길게 누르면 열립니다) -->
+  <div id="settings">
+    <div id="settingsCard" role="dialog" aria-modal="true" aria-label="설정">
+      <h2>설정</h2>
+      <label>이름
+        <input id="setName" type="text" maxlength="12" placeholder="래빗" enterkeyhint="done">
+      </label>
+      <label>도시
+        <input id="setCity" type="text" maxlength="20" placeholder="보은" enterkeyhint="done">
+      </label>
+      <label>캐릭터</label>
+      <div class="seg" id="charSeg">
+        <button type="button" data-char="pokemon">포켓몬</button>
+        <button type="button" data-char="face">눈 얼굴</button>
+      </div>
+      <label>포켓몬 (번호 또는 영어 이름)
+        <input id="setPoke" type="text" maxlength="24" placeholder="예: 242 또는 blissey" enterkeyhint="done">
+      </label>
+      <p class="note">도시는 날씨에, 포켓몬은 캐릭터에 쓰입니다. 둘 다 비워 두면 그대로 둘러요.</p>
+      <div class="row">
+        <button id="setCancel" type="button">닫기</button>
+        <button id="setSave" type="button">저장</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   래빗 — 남는 폰 얼굴 비서 (단일 HTML, 빌드 없음, API 키 없음)
+
+   고치고 싶은 값은 전부 아래 CONFIG 에 모아 두었습니다.
+   이름·도시는 화면에서도 바꿀 수 있고(음성/설정), 바꾼 값은 폰에 저장됩니다.
+   ============================================================ */
+const CONFIG = {
+  NAME: '래빗',            // 캐릭터 이름 (처음 시작할 때 이 이름으로 뜹니다)
+  CITY: '보은',            // 말할 때 쓰는 동네 이름
+  LAT: 36.4895,           // 위도 (도시를 바꾸면 저장된 값이 우선)
+  LON: 127.7294,          // 경도
+  CHARACTER: 'pokemon',   // 기본 캐릭터: 'pokemon' | 'face'
+  POKE_ID: 242,           // 기본 포켓몬 번호 (242 = 해피너스)
+  DEFAULT_MUSIC: '잔잔한 피아노 플레이리스트',   // 곡을 말하지 않았을 때
+  VOICE_RATE: 1.0,        // 말 빠르기 (0.8 ~ 1.3)
+  VOICE_PITCH: 1.08,      // 목소리 높낮이 (0.9 ~ 1.4)
+  BLINK_MIN: 2.0,         // 눈 깜빡임 최소 간격(초)
+  BLINK_MAX: 6.0,         // 눈 깜빡임 최대 간격(초)
+  CONTINUOUS: true        // true 면 계속 듣기, false 면 한 번씩만
+};
+
+/* ---------- 저장되는 값 (이름·도시) ---------- */
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+};
+let charName = store.get('fa_name', CONFIG.NAME);
+let cityName = store.get('fa_city', CONFIG.CITY);
+let cityLat = parseFloat(store.get('fa_lat', String(CONFIG.LAT)));
+let cityLon = parseFloat(store.get('fa_lon', String(CONFIG.LON)));
+let skin = store.get('fa_skin', CONFIG.CHARACTER);          // 'pokemon' | 'face'
+let pokeId = parseInt(store.get('fa_poke_id', String(CONFIG.POKE_ID)), 10) || CONFIG.POKE_ID;
+let pokeName = store.get('fa_poke_name', '해피너스');
+
+/* ---------- 짧은 도우미들 ---------- */
+const $ = (s) => document.querySelector(s);
+const rand = (a, b) => a + Math.random() * (b - a);
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+// 받침 유무로 조사를 고릅니다. (보은'은' / 서울'은' ...)
+function hasJong(word) {
+  const c = word.charCodeAt(word.length - 1);
+  if (c < 0xac00 || c > 0xd7a3) return false;
+  return (c - 0xac00) % 28 !== 0;
+}
+const josa = (w, withJong, withoutJong) => (hasJong(w) ? withJong : withoutJong);
+
+/* ---------- 화면 요소 ---------- */
+const bodyEl   = document.body;
+const faceWrap = $('#faceWrap');
+const eyesL = $('#eyesL'), eyesR = $('#eyesR');
+const eyeL = $('#eyeL'), eyeR = $('#eyeR');
+const pupL = $('#pupL'), pupR = $('#pupR');
+const happyL = $('#happyL'), happyR = $('#happyR');
+const smile = $('#smile'), mouth = $('#mouth');
+const wave = $('#wave'), waveBars = Array.from(document.querySelectorAll('.wb'));
+const timerBar = $('#timerBar'), timerFill = timerBar.querySelector('i');
+const captionEl = $('#caption'), hintEl = $('#hint'), nameEl = $('#name');
+const openCard = $('#openCard'), openLabel = $('#openLabel');
+const inputBar = $('#inputBar'), typeIn = $('#typeIn');
+const settingsEl = $('#settings'), setNameIn = $('#setName'), setCityIn = $('#setCity');
+const pokeImg = $('#pokeSprite');
+const charSeg = $('#charSeg'), setPokeIn = $('#setPoke');
+/* ---------- 상태 ---------- */
+let state = 'idle';            // idle | listening | thinking | speaking | alert | error
+let speaking = false;
+let wantListen = false;        // 계속 듣기를 원하는가
+let listening = false;
+let firstTap = true;
+
+function setState(s) {
+  state = s;
+  bodyEl.dataset.state = s;
+}
+
+/* ============================================================
+   1. 소리 (알람 비프)
+   ============================================================ */
+let ac = null;
+async function unlockAudio() {
+  try {
+    if (!ac) ac = new (window.AudioContext || window.webkitAudioContext)();
+    if (ac.state === 'suspended') await ac.resume();
+  } catch (e) { /* 소리는 없어도 괜찮습니다 */ }
+}
+function tone(freq, at, dur, gain) {
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = 'sine';
+  o.frequency.value = freq;
+  g.gain.setValueAtTime(0.0001, at);
+  g.gain.linearRampToValueAtTime(gain, at + 0.015);
+  g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  o.connect(g).connect(ac.destination);
+  o.start(at); o.stop(at + dur + 0.02);
+}
+function blip(freq = 660, gain = 0.05, dur = 0.07) {
+  if (!ac) return;
+  tone(freq, ac.currentTime, dur, gain);
+}
+function alarmSound() {
+  if (!ac) return;
+  const t0 = ac.currentTime;
+  for (let i = 0; i < 3; i++) {
+    tone(880,  t0 + i * 0.42, 0.14, 0.18);
+    tone(1320, t0 + i * 0.42 + 0.17, 0.14, 0.16);
+  }
+}
+
+/* ============================================================
+   2. 목소리 (TTS)
+   ============================================================ */
+let koVoice = null;
+function pickVoice() {
+  if (!('speechSynthesis' in window)) return null;
+  const vs = speechSynthesis.getVoices() || [];
+  if (!vs.length) return null;
+  const pref = ['Yuna', '유나', 'Google 한국의', 'Google'];
+  for (const p of pref) {
+    const v = vs.find(v => /ko/i.test(v.lang) && v.name.includes(p));
+    if (v) return v;
+  }
+  return vs.find(v => /^ko/i.test(v.lang)) || null;
+}
+if ('speechSynthesis' in window) {
+  koVoice = pickVoice();
+  speechSynthesis.onvoiceschanged = () => { koVoice = pickVoice(); };
+}
+
+let speakTimer = null, boundaryWatch = null, fakeTicker = null;
+
+function speak(text, opts = {}) {
+  showCaption(text);
+  if (!('speechSynthesis' in window)) { setState('idle'); return; }
+
+  clearTimeout(speakTimer);
+  clearInterval(fakeTicker); fakeTicker = null;
+  clearTimeout(boundaryWatch);
+  try { speechSynthesis.cancel(); } catch (e) {}
+  pauseRecognition();
+
+  const u = new SpeechSynthesisUtterance(text.replace(/[~]+/g, ' ').trim());
+  u.lang = 'ko-KR';
+  u.rate = opts.rate || CONFIG.VOICE_RATE;
+  u.pitch = opts.pitch || CONFIG.VOICE_PITCH;
+  if (koVoice) u.voice = koVoice;
+
+  speaking = true;
+  setState('speaking');
+
+  let gotBoundary = false;
+  u.onboundary = () => {                 // 단어 경계마다 눈이 살짝 움직입니다
+    gotBoundary = true;
+    boundaryKick();
+  };
+  // onboundary 를 안 보내는 브라우저는 타이머로 같은 느낌을 냅니다.
+  boundaryWatch = setTimeout(() => {
+    if (!speaking || gotBoundary) return;
+    fakeTicker = setInterval(boundaryKick, 250);
+  }, 650);
+
+  const finish = () => {
+    speaking = false;
+    clearTimeout(boundaryWatch);
+    clearInterval(fakeTicker); fakeTicker = null;
+    setState('idle');
+    scheduleCaptionFade(3200);
+    resumeRecognitionSoon(500);
+  };
+  u.onend = finish;
+  u.onerror = finish;
+  speechSynthesis.speak(u);
+
+  // 안전장치: onend 가 오지 않는 브라우저가 있어 글자 수로 시간을 어림합니다.
+  const guess = 1200 + text.length * 210;
+  speakTimer = setTimeout(() => { if (speaking) finish(); }, guess);
+}
+
+function stopSpeaking() {
+  try { speechSynthesis.cancel(); } catch (e) {}
+  speaking = false;
+  clearTimeout(speakTimer);
+  clearTimeout(boundaryWatch);
+  clearInterval(fakeTicker); fakeTicker = null;
+  setState('idle');
+  resumeRecognitionSoon(300);
+}
+
+/* ---------- 자막 ---------- */
+let captionTimer = null;
+function showCaption(text) {
+  clearTimeout(captionTimer);
+  captionEl.classList.remove('interim');
+  captionEl.textContent = text;
+  captionEl.classList.add('show');
+}
+function scheduleCaptionFade(ms = 4000) {
+  clearTimeout(captionTimer);
+  captionTimer = setTimeout(() => captionEl.classList.remove('show'), ms);
+}
+function showHint(text, ms = 9000) {
+  if (text) hintEl.textContent = text;
+  hintEl.classList.add('show');
+  setTimeout(() => hintEl.classList.remove('show'), ms);
+}
+function showName(ms = 1600) {
+  nameEl.textContent = charName;
+  nameEl.style.opacity = '1';
+  clearTimeout(showName._t);
+  showName._t = setTimeout(() => { nameEl.style.opacity = '0'; }, ms);
+}
+
+/* ============================================================
+   3. 듣기 (Web Speech API)
+   ============================================================ */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+let restartTimer = null;
+
+function initRecognition() {
+  if (!SR) return null;
+  const r = new SR();
+  r.lang = 'ko-KR';
+  r.continuous = CONFIG.CONTINUOUS;
+  r.interimResults = true;
+  r.maxAlternatives = 1;
+
+  r.onstart = () => {
+    listening = true;
+    if (!speaking) setState('listening');
+  };
+
+  r.onresult = (ev) => {
+    let interim = '', finalText = '';
+    for (let i = ev.resultIndex; i < ev.results.length; i++) {
+      const res = ev.results[i];
+      const txt = res[0].transcript;
+      if (res.isFinal) finalText += txt;
+      else interim += txt;
+    }
+    if (interim && !finalText) {
+      captionEl.classList.add('interim');
+      captionEl.textContent = interim.trim();
+      captionEl.classList.add('show');
+    }
+    if (finalText.trim()) {
+      captionEl.classList.remove('interim');
+      handle(finalText.trim());
+    }
+  };
+
+  r.onerror = (ev) => {
+    const err = ev.error;
+    if (err === 'not-allowed' || err === 'service-not-allowed') {
+      wantListen = false;
+      listening = false;
+      setState('error');
+      setTimeout(() => { if (state === 'error') setState('idle'); }, 2600);
+      showHint('마이크를 쓸 수 없어요. 주소창의 자물쇠에서 마이크를 허용해 주세요.', 12000);
+      openInput('마이크 권한이 없어요. 글로 말해 주세요.');
+    } else if (err === 'network') {
+      setState('error');
+      setTimeout(() => { if (state === 'error') setState('idle'); }, 2600);
+      showHint('음성 인식 서버에 연결이 안 돼요. 글로 말해 주세요.', 9000);
+    }
+  };
+
+  r.onend = () => {
+    listening = false;
+    if (state === 'listening') setState(speaking ? 'speaking' : 'idle');
+    if (wantListen && !document.hidden && !speaking) {
+      clearTimeout(restartTimer);
+      restartTimer = setTimeout(() => { try { r.start(); } catch (e) {} }, 350);
+    }
+  };
+  return r;
+}
+
+function startListening() {
+  if (!SR) { openInput('이 브라우저는 음성 인식을 지원하지 않아요. 글로 말해 주세요.'); return; }
+  if (!rec) rec = initRecognition();
+  wantListen = true;
+  if (speaking) return;
+  try { rec.start(); } catch (e) { /* 이미 듣고 있으면 무시 */ }
+  setState('listening');
+}
+function pauseRecognition() {
+  if (rec && listening) { try { rec.stop(); } catch (e) {} }
+}
+function resumeRecognitionSoon(ms = 400) {
+  if (!wantListen || document.hidden) return;
+  clearTimeout(restartTimer);
+  restartTimer = setTimeout(() => {
+    if (!wantListen || speaking || document.hidden) return;
+    try { rec.start(); } catch (e) {}
+  }, ms);
+}
+
+/* ============================================================
+   4. 화면 켜두기 (Wake Lock)
+   ============================================================ */
+let wakeLock = null, wakeHintAt = 0;
+function wakeHint(msg) {                 // 같은 안내를 반복해서 띄우지 않습니다
+  const now = Date.now();
+  if (now - wakeHintAt < 5 * 60 * 1000) return;
+  wakeHintAt = now;
+  showHint(msg, 9000);
+}
+async function keepAwake() {
+  if (!('wakeLock' in navigator)) {
+    wakeHint('이 브라우저는 화면 켜두기를 지원하지 않아요. 폰 설정에서 자동 잠금을 길게 해주세요.');
+    return;
+  }
+  if (wakeLock) return;
+  try {
+    wakeLock = await navigator.wakeLock.request('screen');
+    wakeLock.addEventListener('release', () => { wakeLock = null; });
+  } catch (e) {
+    wakeHint('화면 켜두기가 거부됐어요. 폰 설정에서 자동 잠금을 길게 해주세요.');
+  }
+}
+
+/* ============================================================
+   5. 명령 알아듣기
+   ============================================================ */
+function normalize(s) {
+  return (s || '')
+    .toLowerCase()
+    .replace(/[.?!,~'"“”‘’·…]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+const DIG = { 영: 0, 일: 1, 이: 2, 삼: 3, 사: 4, 오: 5, 육: 6, 칠: 7, 팔: 8, 구: 9 };
+const UNIT = { 십: 10, 백: 100, 천: 1000 };
+
+function parseSino(str) {
+  let total = 0, cur = 0;
+  for (const ch of str) {
+    if (ch in DIG) cur = DIG[ch];
+    else if (ch in UNIT) { total += (cur || 1) * UNIT[ch]; cur = 0; }
+    else return NaN;
+  }
+  return total + cur;
+}
+
+// "삼십분" → "30분", "한 시간" → "1시간"
+function digitsIn(s) {
+  let out = s.replace(/([영일이삼사오육칠팔구십백천]+)\s*(시간|분|초)/g, (m, num, unit) => {
+    const n = parseSino(num);
+    return isNaN(n) ? m : n + unit;
+  });
+  out = out.replace(/(한|두|세|네|다섯)\s*(시간|분)/g, (m, w, unit) => {
+    const map = { 한: 1, 두: 2, 세: 3, 네: 4, 다섯: 5 };
+    return map[w] + unit;
+  });
+  return out;
+}
+
+function parseDuration(s) {
+  const text = digitsIn(s);
+  let total = 0, found = false, m;
+  const re = /(\d+(?:\.\d+)?)\s*(시간|분|초)/g;
+  while ((m = re.exec(text))) {
+    const v = parseFloat(m[1]);
+    found = true;
+    total += m[2] === '시간' ? v * 3600 : m[2] === '분' ? v * 60 : v;
+  }
+  if (!found && /반\s*시간/.test(text)) { total += 1800; found = true; }
+  return found ? Math.round(total) : 0;
+}
+
+// "이름을 토토라고 불러줘" / "너 이름은 토토야" → '토토'
+function extractName(t) {
+  let m = t.match(/이름(?:을|를|은|는)?\s*([가-힣a-z0-9]{1,12}?)\s*(?:이라고|라고|으로|로)?\s*(?:불러|부르|지어|해)/);
+  if (m) return cleanName(m[1]);
+  m = t.match(/(?:너|니)\s*이름(?:은|는)?\s*([가-힣a-z0-9]{1,12}?)\s*(?:이야|야|이라고|라고|이에요|예요)?$/);
+  if (m) return cleanName(m[1]);
+  m = t.match(/앞으로\s*([가-힣a-z0-9]{1,12}?)\s*(?:라고|이라고)\s*(?:불러|부르|해)/);
+  if (m) return cleanName(m[1]);
+  return '';
+}
+function cleanName(n) {
+  return (n || '').replace(/(이라고|라고|으로|이야|야|이에요|예요)$/, '').trim();
+}
+
+function musicQuery(t) {
+  let q = t
+    .replace(/유튜브에서|유튜브|유투브|youtube/g, ' ')
+    .replace(/틀어줘|틀어|재생해줘|재생|플레이해줘|플레이리스트|플레이|켜줘|켜|들려줘|들려|검색해줘|찾아줘/g, ' ')
+    .replace(/음악|노래|뮤직/g, ' ')
+    .replace(/(좀|한곡|하나|불러줘|불러)/g, ' ')
+    .replace(/\s+/g, ' ').trim();
+  return q || '';
+}
+
+function searchQuery(t) {
+  let q = t
+    .replace(/구글에서|구글|검색해줘|검색|찾아줘|찾아봐|알아봐|알려줘|궁금한데|궁금한|궁금해|대해서|대해|좀/g, ' ')
+    .replace(/이?\s*뭐야|이?\s*뭐지|이?\s*누구야|이?\s*누구지|무슨\s*뜻이야|뜻이\s*뭐야/g, ' ')
+    .replace(/[?!.]/g, ' ')
+    .replace(/\s+/g, ' ').trim();
+  return q;
+}
+
+// 문장 안에 들어 있는 포켓몬 한국어 이름 찾기
+function findPokeWord(t) {
+  for (const k of Object.keys(KO_POKE)) if (t.includes(k)) return k;
+  return '';
+}
+
+/* 명령 분류: 어떤 말이든 여기서 갈래를 정합니다. */
+function parseCommand(raw) {
+  const s = normalize(raw);
+  if (!s) return { intent: 'unknown' };
+
+  // (1) 이름 짓기 — 다른 명령보다 먼저 봅니다
+  if ((/이름/.test(s) && /불러|부르|지어|이야|야|예요|이에요|정해/.test(s))
+      || (/앞으로/.test(s) && /불러|부르/.test(s))) {
+    const nm = extractName(s);
+    if (nm) return { intent: 'setName', name: nm };
+  }
+  if (/이름|도시|동네/.test(s) && /바꿔|변경|고쳐|설정/.test(s)) return { intent: 'settings' };
+
+  // (2) 타이머 취소
+  if (/타이머|알람|알림/.test(s) && /취소|그만|꺼|멈춰|없애/.test(s)) return { intent: 'timerCancel' };
+  if (/^(그만|취소|멈춰|조용히|쉿|꺼)$/.test(s)) return { intent: 'quiet' };
+
+  // (3) 타이머
+  const dur = parseDuration(s);
+  if (dur > 0 && /타이머|알람|알려|깨워|뒤|후|있다가|남았|재워/.test(s)) {
+    return { intent: 'timer', seconds: dur };
+  }
+  if (/타이머|알람/.test(s) && !dur) return { intent: 'timerNoTime' };
+
+  // (4) 미세먼지
+  if (/미세먼지|초미세먼지|미세 먼지|공기|황사|마스크/.test(s) && !/날씨/.test(s)) {
+    return { intent: 'dust' };
+  }
+
+  // (5) 날씨
+  if (/날씨|기온|온도|우산|비 ?(가|는|올|와|소식)|비 ?오|눈 ?(이|올|와)|눈 ?오|더워|더우|추워|춥|덥|맑|흐리/.test(s)) {
+    return { intent: 'weather', when: /내일/.test(s) ? 'tomorrow' : 'today' };
+  }
+
+  // (6) 시간/날짜
+  if (/몇\s*시|지금\s*시간|시간\s*(알려|이야|돼|됐)|시각|요일|날짜|며칠|무슨\s*날/.test(s)) {
+    return { intent: 'time', dateToo: /날짜|며칠|무슨\s*날|요일/.test(s) };
+  }
+
+  // (7) 음악
+  if (/음악|노래|뮤직|유튜브|유투브|틀어|재생|플레이|들려|노래방/.test(s)) {
+    return { intent: 'music', query: musicQuery(s) };
+  }
+
+  // (8) 검색
+  if (/검색|찾아|궁금|뭐야|뭐지|누구|어떻게|알아봐|무슨\s*뜻|뜻이/.test(s)) {
+    return { intent: 'search', query: searchQuery(s) };
+  }
+
+  // (9) 캐릭터 바꾸기 — "캐릭터 피카츄로 바꿔줘", "해피너스로 해줘"
+  if (/캐릭터|포켓몬|눈 ?얼굴/.test(s) || findPokeWord(s)) {
+    if (/눈 ?얼굴|얼굴로/.test(s)) return { intent: 'setChar', kind: 'face' };
+    const nm = findPokeWord(s);
+    if (nm) return { intent: 'setChar', kind: 'pokemon', query: nm };
+    const m = s.match(/(?:캐릭터|포켓몬)\s*([가-힣a-z0-9]{1,20})/);
+    let q = m ? m[1].replace(/(으로|로|을|를|이|가|은|는|좀)$/, '') : '';
+    if (q) return { intent: 'setChar', kind: 'pokemon', query: q };
+    return { intent: 'setChar', kind: 'pokemon', query: '' };
+  }
+
+  // (9) 잡담
+  if (/안녕|하이|헬로|반가|고마|땡큐|사랑|예쁘|이쁘|귀엽|잘자|잘 자|굿나잇|심심|배고|뭐해|뭐 하고|힘들|기분|좋아해/.test(s)) {
+    return { intent: 'chat', text: s };
+  }
+
+  // (10) 도움말
+  if (/뭐 할 수|무엇을 할 수|뭐할수|기능|도움말|사용법|어떻게 써/.test(s)) return { intent: 'help' };
+
+  return { intent: 'unknown' };
+}
+
+/* ============================================================
+   6. 명령 실행
+   ============================================================ */
+function nowSpeakTime() {
+  const d = new Date();
+  const h = d.getHours(), m = d.getMinutes();
+  const ampm = h < 12 ? '오전' : '오후';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  const days = ['일', '월', '화', '수', '목', '금', '토'];
+  let s = `지금은 ${ampm} ${h12}시`;
+  if (m > 0) s += ` ${m}분`;
+  s += '이에요.';
+  s += ` 오늘은 ${d.getMonth() + 1}월 ${d.getDate()}일 ${days[d.getDay()]}요일이에요.`;
+  return s;
+}
+
+let wxCache = null, wxCacheAt = 0;
+async function fetchWeather() {
+  if (wxCache && Date.now() - wxCacheAt < 10 * 60 * 1000) return wxCache;
+
+  const wUrl = 'https://api.open-meteo.com/v1/forecast'
+    + `?latitude=${cityLat}&longitude=${cityLon}`
+    + '&current=temperature_2m,apparent_temperature,precipitation,weather_code,relative_humidity_2m,wind_speed_10m'
+    + '&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max'
+    + '&timezone=Asia%2FSeoul&forecast_days=2';
+  const aUrl = 'https://air-quality-api.open-meteo.com/v1/air-quality'
+    + `?latitude=${cityLat}&longitude=${cityLon}`
+    + '&current=pm10,pm2_5&timezone=Asia%2FSeoul';
+
+  const withTimeout = (url) => {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 9000);
+    return fetch(url, { signal: ctrl.signal }).finally(() => clearTimeout(t));
+  };
+
+  const [wRes, aRes] = await Promise.all([
+    withTimeout(wUrl).then(r => { if (!r.ok) throw new Error('weather ' + r.status); return r.json(); }),
+    withTimeout(aUrl).then(r => (r.ok ? r.json() : null)).catch(() => null)
+  ]);
+
+  wxCache = { w: wRes, a: aRes };
+  wxCacheAt = Date.now();
+  return wxCache;
+}
+
+const WX = {
+  0: '맑', 1: '대체로 맑', 2: '구름 조금', 3: '흐림',
+  45: '안개', 48: '안개',
+  51: '약한 이슬비', 53: '이슬비', 55: '이슬비', 56: '얼어붙는 이슬비', 57: '얼어붙는 이슬비',
+  61: '약한 비', 63: '비', 65: '강한 비', 66: '얼어붙는 비', 67: '얼어붙는 비',
+  71: '약한 눈', 73: '눈', 75: '많은 눈', 77: '눈',
+  80: '약한 소나기', 81: '소나기', 82: '강한 소나기',
+  85: '눈 소나기', 86: '눈 소나기',
+  95: '천둥번개', 96: '천둥번개', 99: '천둥번개'
+};
+const wxDesc = (c) => WX[c] || '알 수 없는 하늘';
+
+function pmGrade(pm10, pm25) {
+  const g10 = pm10 <= 30 ? '좋음' : pm10 <= 80 ? '보통' : pm10 <= 150 ? '나쁨' : '매우 나쁨';
+  const g25 = pm25 <= 15 ? '좋음' : pm25 <= 35 ? '보통' : pm25 <= 75 ? '나쁨' : '매우 나쁨';
+  return { g10, g25 };
+}
+
+function buildWeatherText(wx, when) {
+  const w = wx.w;
+  const d = w.daily;
+  const i = when === 'tomorrow' ? 1 : 0;
+  const city = cityName;
+  const eun = josa(city, '은', '는');
+
+  const hi = Math.round(d.temperature_2m_max[i]);
+  const lo = Math.round(d.temperature_2m_min[i]);
+  const prob = Math.round(d.precipitation_probability_max[i] ?? 0);
+  const desc = wxDesc(d.weather_code[i]);
+
+  let s;
+  if (when === 'tomorrow') {
+    s = `내일 ${city}${eun} ${desc}이고, 최고 ${hi}도, 최저 ${lo}도예요. `;
+  } else {
+    const cur = Math.round(w.current.temperature_2m);
+    const feels = Math.round(w.current.apparent_temperature);
+    s = `지금 ${city}${eun} ${wxDesc(w.current.weather_code)}이고 ${cur}도예요. `;
+    if (Math.abs(feels - cur) >= 2) s += `바람 때문에 체감은 ${feels}도 정도예요. `;
+    s += `오늘 최고 ${hi}도, 최저 ${lo}도예요. `;
+  }
+  s += prob >= 30 ? `비 올 확률은 ${prob}퍼센트예요.` : `비 소식은 없어요.`;
+
+  const a = wx.a && wx.a.current;
+  if (a && typeof a.pm10 === 'number') {
+    const g = pmGrade(a.pm10, a.pm2_5);
+    if (g.g10 === '나쁨' || g.g10 === '매우 나쁨') {
+      s += ` 미세먼지는 ${g.g10}이니까 마스크 챙기세요.`;
+    }
+  }
+  return s;
+}
+
+function dustText(wx) {
+  const a = wx.a && wx.a.current;
+  if (!a || typeof a.pm10 !== 'number') throw new Error('no air');
+  const g = pmGrade(a.pm10, a.pm2_5);
+  const city = cityName;
+  let s = `지금 ${city}${josa(city, '은', '는')} 미세먼지 ${g.g10}, 초미세먼지 ${g.g25}이에요. `;
+  if (g.g25 === '좋음' || g.g25 === '보통') s += '공기는 괜찮아요, 환기하기 좋은 날이에요.';
+  else if (g.g25 === '나쁨') s += '밖에 오래 있으면 목이 아플 수 있어요. 마스크를 챙기세요.';
+  else s += '오늘은 되도록 창문을 닫아 두세요.';
+  return s;
+}
+
+/* ---------- 타이머 ---------- */
+let timer = { on: false, endAt: 0, total: 0, tick: null };
+
+function startTimer(seconds) {
+  seconds = clamp(seconds, 5, 3 * 3600);
+  clearTimer(true);
+  timer = { on: true, endAt: Date.now() + seconds * 1000, total: seconds, tick: null };
+  timerBar.classList.add('on');
+  updateTimerRing();
+  timer.tick = setInterval(() => {
+    updateTimerRing();
+    showCaption(`⏳ ${fmtLeft()}`);
+    if (Date.now() >= timer.endAt) finishTimer();
+  }, 1000);
+  const label = seconds >= 60
+    ? (seconds % 60 === 0 ? `${seconds / 60}분` : `${Math.floor(seconds / 60)}분 ${seconds % 60}초`)
+    : `${seconds}초`;
+  speak(`${label} 타이머 시작할게요.`);
+}
+function fmtLeft() {
+  const left = Math.max(0, Math.ceil((timer.endAt - Date.now()) / 1000));
+  const m = Math.floor(left / 60), s = left % 60;
+  return m > 0 ? `${m}:${String(s).padStart(2, '0')}` : `${s}초`;
+}
+function updateTimerRing() {
+  const left = Math.max(0, timer.endAt - Date.now());
+  const ratio = timer.total ? left / (timer.total * 1000) : 0;
+  timerFill.style.transform = `scaleX(${clamp(ratio, 0, 1).toFixed(4)})`;
+}
+function finishTimer() {
+  const mins = Math.round(timer.total / 60);
+  clearTimer();
+  setState('alert');
+  alarmSound();
+  try { navigator.vibrate && navigator.vibrate([200, 120, 200, 120, 420]); } catch (e) {}
+  speak(mins >= 1 ? `타이머 다 됐어요! ${mins}분 지났어요.` : '타이머 다 됐어요!');
+  setTimeout(() => { if (state === 'alert') setState('idle'); }, 4000);
+}
+function clearTimer(silent) {
+  if (timer.tick) clearInterval(timer.tick);
+  timer = { on: false, endAt: 0, total: 0, tick: null };
+  timerBar.classList.remove('on');
+  timerFill.style.transform = 'scaleX(1)';
+  if (!silent) scheduleCaptionFade(2000);
+}
+
+/* ---------- 새 탭 열기 (막히면 카드) ---------- */
+let openCardTimer = null;
+function openLink(url, label) {
+  let win = null;
+  try { win = window.open(url, '_blank', 'noopener'); } catch (e) {}
+  if (!win) {
+    openLabel.textContent = label;
+    openCard.href = url;
+    openCard.classList.add('show');
+    clearTimeout(openCardTimer);
+    openCardTimer = setTimeout(() => openCard.classList.remove('show'), 15000);
+  }
+}
+
+/* ---------- 잡담 ---------- */
+const CHAT = {
+  hello: ['안녕! 나 여기 있어.', '어, 왔어? 뭐 도와줄까?'],
+  thanks: ['천만에요.', '별말씀을요, 또 불러 줘요.'],
+  love: ['나도 좋아해.', '히히, 나도요.'],
+  cute: ['칭찬 고마워요. 눈 더 커졌어요.', '그렇게 말해 주면 부끄러워요.'],
+  night: ['잘 자요. 나는 여기서 조용히 있을게요.', '푹 자고 내일 보자요.'],
+  bored: ['심심하면 나랑 눈싸움 할래요?', '뭐 하나 시켜 주세요, 심심해요.'],
+  tired: ['오늘 힘들었어요? 잠깐 쉬어요.', '물 한 잔 마시고 잠깐 앉아요.'],
+  what: ['여기 앉아서 너 기다리고 있었지.', '눈 깜빡이는 연습 중이에요.'],
+  hungry: ['배고파요? 뭐 먹고 싶어요?', '나도 먹고 싶다.'],
+  feeling: ['나는 기분 좋아요. 너는?', '좋아요, 오늘도 잘 돌아가요.']
+};
+function reply(kind) {
+  const bank = CHAT[kind] || CHAT.hello;
+  return bank[Math.floor(Math.random() * bank.length)];
+}
+function chatKind(t) {
+  if (/안녕|하이|헬로|반가/.test(t)) return 'hello';
+  if (/고마|땡큐/.test(t)) return 'thanks';
+  if (/사랑|좋아해/.test(t)) return 'love';
+  if (/예쁘|이쁘|귀엽/.test(t)) return 'cute';
+  if (/잘자|잘 자|굿나잇/.test(t)) return 'night';
+  if (/심심/.test(t)) return 'bored';
+  if (/힘들/.test(t)) return 'tired';
+  if (/배고/.test(t)) return 'hungry';
+  if (/기분/.test(t)) return 'feeling';
+  return 'what';
+}
+
+const HELP_TEXT = '나는 날씨, 미세먼지, 시간, 타이머, 음악, 검색까지 할 수 있어요. 예를 들어 "오늘 날씨", "3분 타이머", "아이유 노래 틀어줘"처럼 말해요. 이름이나 캐릭터도 바꿀 수 있어요.';
+const UNKNOWN_TEXT = '그건 아직 못 해요. 나는 날씨, 시간, 타이머, 음악, 검색까지 할 수 있어요. 나중에 인터넷으로 연결만 해 주면 더 똑똑해질 거예요.';
+
+
+/* ============================================================
+   캐릭터 (포켓몬 / 눈 얼굴)
+   - 스프라이트: PokeAPI 스프라이트 저장소의 5세대 애니메이션 GIF
+   - 이름 확인: pokeapi.co (무료, 키 없음)
+   ============================================================ */
+const spriteUrl = (id) =>
+  'https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/' +
+  'versions/generation-v/black-white/animated/' + id + '.gif';
+
+// 자주 쓰는 포켓몬 한국어 이름 (음성으로 바로 바꿀 수 있게)
+const KO_POKE = {
+  이상해씨: 1, 파이리: 4, 리자드: 5, 리자몽: 6, 꼬부기: 7, 어니부기: 8, 거북왕: 9,
+  버터플: 12, 구구: 16, 피죤투: 18, 피카츄: 25, 라이츄: 26, 삐삐: 35, 픽시: 36,
+  푸린: 39, 푸크린: 40, 나옹: 52, 고라파덕: 54, 가디: 58, 윈디: 59, 캐이시: 63,
+  윤겔라: 64, 후딘: 65, 알통몬: 66, 근육몬: 67, 괴력몬: 68, 꼬마돌: 74, 포니타: 77,
+  야돈: 79, 야도란: 80, 고오스: 92, 고스트: 93, 팬텀: 94, 롱스톤: 95, 탕구리: 104,
+  럭키: 113, 잉어킹: 129, 갸라도스: 130, 라프라스: 131, 이브이: 133, 샤미드: 134,
+  쥬피썬더: 135, 부스터: 136, 폴리곤: 137, 잠만보: 143, 미뇽: 147, 신뇽: 148,
+  망나뇽: 149, 뮤츠: 150, 뮤: 151, 피츄: 172, 토게피: 175, 토게틱: 176, 통통코: 187,
+  에브이: 196, 블래키: 197, 핫삼: 212, 해피너스: 242, 마기라스: 248, 루기아: 249,
+  세레비: 251, 가디안: 282, 깜까미: 302, 앱솔: 359, 라티아스: 380, 라티오스: 381,
+  레쿠쟈: 384, 지라치: 385, 테오키스: 386, 팽도리: 393, 엠페르트: 395, 파치리스: 417,
+  한카리아스: 445, 루카리오: 448, 토게키스: 468, 리피아: 470, 글레이시아: 471,
+  엘레이드: 475, 로토무: 479, 디아루가: 483, 펄기아: 484, 기라티나: 487,
+  다크라이: 491, 아르세우스: 493, 수땡이: 501, 조로아: 570, 조로아크: 571,
+  삼삼드래: 635, 레시라무: 643, 제크로무: 644, 개굴닌자: 658, 님피아: 700,
+  미밈큐: 778, 네크로즈마: 800
+};
+
+function spriteLoad(id) {
+  pokeImg.src = spriteUrl(id);
+}
+// 이미지가 안 오면 조용히 눈 얼굴로 보여 줍니다 (저장된 설정은 그대로)
+pokeImg.addEventListener('load', () => {
+  if (skin === 'pokemon') document.body.dataset.skin = 'pokemon';
+});
+pokeImg.addEventListener('error', () => {
+  if (skin !== 'pokemon') return;
+  // 애니메이션 GIF가 없으면 정지 그림으로 한 번 더 시도하고, 그것도 안 되면 눈 얼굴로
+  if (pokeImg.src.includes('/pokemon/versions/')) {
+    pokeImg.src = `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${pokeId}.png`;
+  } else {
+    document.body.dataset.skin = 'face';
+  }
+});
+window.addEventListener('online', () => { if (skin === 'pokemon') spriteLoad(pokeId); });
+
+function setSkin(s, opts = {}) {
+  skin = s;
+  document.body.dataset.skin = s;
+  if (!opts.keep) store.set('fa_skin', s);
+  if (s === 'pokemon') spriteLoad(pokeId);
+}
+
+// 번호 / 영어 이름 / 한글 이름 → 도감번호
+async function resolvePokemon(input) {
+  const raw = String(input).trim();
+  if (!raw) throw new Error('empty');
+  if (KO_POKE[raw]) return KO_POKE[raw];
+  if (/^\d+$/.test(raw)) return parseInt(raw, 10);
+  const r = await fetch('https://pokeapi.co/api/v2/pokemon/' + encodeURIComponent(raw.toLowerCase()));
+  if (!r.ok) throw new Error('not found');
+  const d = await r.json();
+  return d.id;
+}
+
+// 도감번호 → 한국어 이름 (없으면 영어 이름)
+async function koreanName(id) {
+  try {
+    const r = await fetch('https://pokeapi.co/api/v2/pokemon-species/' + id);
+    if (!r.ok) return null;
+    const d = await r.json();
+    const ko = (d.names || []).find((n) => n.language && n.language.name === 'ko');
+    return ko ? ko.name : (d.name || null);
+  } catch (e) { return null; }
+}
+
+async function applyPokemon(input) {
+  const id = await resolvePokemon(input);
+  if (!id || id < 1 || id > 1025) throw new Error('range');
+  pokeId = id;
+  const ko = await koreanName(id);      // 네트워크가 없으면 이름 없이 번호로만
+  pokeName = ko || (id + '번');
+  store.set('fa_poke_id', String(pokeId));
+  store.set('fa_poke_name', pokeName);
+  setSkin('pokemon');
+  return pokeName;
+}
+
+/* ---------- 이름 바꾸기 ---------- */
+function applyName(name, speakIt = true) {
+  charName = name;
+  store.set('fa_name', name);
+  document.title = name + ' · 얼굴 비서';
+  showName(2200);
+  if (speakIt) speak(`이제 ${name}${josa(name, '이라고', '라고')} 불릴게요.`);
+}
+
+/* ---------- 도시 바꾸기 (Open-Meteo 지명 검색, 키 없음) ---------- */
+// Open-Meteo 지명 검색은 영문 이름만 알아듣습니다. 자주 쓰는 국내 지명을 영문으로 적어 둡니다.
+const KO_CITY = {
+  서울: 'Seoul', 부산: 'Busan', 대구: 'Daegu', 인천: 'Incheon', 광주: 'Gwangju', 대전: 'Daejeon',
+  울산: 'Ulsan', 세종: 'Sejong', 수원: 'Suwon', 성남: 'Seongnam', 고양: 'Goyang', 용인: 'Yongin',
+  부천: 'Bucheon', 안산: 'Ansan', 안양: 'Anyang', 화성: 'Hwaseong', 평택: 'Pyeongtaek',
+  파주: 'Paju', 김포: 'Gimpo', 하남: 'Hanam', 남양주: 'Namyangju', 의정부: 'Uijeongbu',
+  춘천: 'Chuncheon', 원주: 'Wonju', 강릉: 'Gangneung', 속초: 'Sokcho', 동해: 'Donghae',
+  평창: 'Pyeongchang', 횡성: 'Hoengseong', 홍천: 'Hongcheon',
+  청주: 'Cheongju', 충주: 'Chungju', 제천: 'Jecheon', 보은: 'Boeun', 옥천: 'Okcheon',
+  영동: 'Yeongdong', 진천: 'Jincheon', 음성: 'Eumseong', 증평: 'Jeungpyeong', 괴산: 'Goesan',
+  단양: 'Danyang', 천안: 'Cheonan', 공주: 'Gongju', 아산: 'Asan', 서산: 'Seosan',
+  논산: 'Nonsan', 당진: 'Dangjin', 보령: 'Boryeong', 홍성: 'Hongseong', 예산: 'Yesan',
+  전주: 'Jeonju', 군산: 'Gunsan', 익산: 'Iksan', 목포: 'Mokpo', 여수: 'Yeosu', 순천: 'Suncheon',
+  포항: 'Pohang', 경주: 'Gyeongju', 구미: 'Gumi', 안동: 'Andong', 김천: 'Gimcheon',
+  창원: 'Changwon', 진주: 'Jinju', 김해: 'Gimhae', 거제: 'Geoje', 양산: 'Yangsan',
+  제주: 'Jeju', 서귀포: 'Seogwipo'
+};
+
+async function applyCity(name) {
+  // "보은읍", "청주시" 처럼 뒤에 붙은 행정 구역 이름을 떼어 봅니다
+  const base = name.replace(/\s*(특별시|광역시|특례시|시|군|읍|면|동|리)$/, '') || name;
+  const q = KO_CITY[base] || KO_CITY[name] || base;
+  const url = 'https://geocoding-api.open-meteo.com/v1/search?name='
+    + encodeURIComponent(q) + '&count=5&language=ko&format=json';
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 9000);
+  const res = await fetch(url, { signal: ctrl.signal }).finally(() => clearTimeout(t));
+  if (!res.ok) throw new Error('geo ' + res.status);
+  const data = await res.json();
+  // 다른 나라 동네가 먼저 걸러 나오는 경우가 있어 국내(KR) 결과만 씁니다
+  const r = (data.results || []).find((x) => x.country_code === 'KR')
+         || (data.results || []).find((x) => x.country === '대한민국');
+  if (!r) throw new Error('not found');
+  cityName = r.name || name;
+  cityLat = r.latitude;
+  cityLon = r.longitude;
+  store.set('fa_city', cityName);
+  store.set('fa_lat', String(cityLat));
+  store.set('fa_lon', String(cityLon));
+  wxCache = null;
+  return cityName;
+}
+
+/* ---------- 명령 처리 본체 ---------- */
+async function handle(rawText) {
+  const cmd = parseCommand(rawText);
+  showCaption(rawText);
+
+  try {
+    switch (cmd.intent) {
+      case 'setName':
+        applyName(cmd.name);
+        return;
+
+      case 'setChar': {
+        if (cmd.kind === 'face') {
+          setSkin('face');
+          speak('눈 얼굴로 바꿨어요.');
+          return;
+        }
+        if (!cmd.query) {
+          setSkin('pokemon');
+          speak(`포켓몬으로 할게요. 지금은 ${pokeName}${josa(pokeName, '이에요', '예요')}.`);
+          return;
+        }
+        setState('thinking');
+        try {
+          const nm = await applyPokemon(cmd.query);
+          speak(`지금은 ${nm}${josa(nm, '이에요', '예요')}.`);
+        } catch (e) {
+          setState('error');
+          await pause(350);
+          speak('그 포켓몬은 못 찾았어요. 번호로 말해 줄래요?');
+        }
+        return;
+      }
+
+      case 'settings':
+        openSettings();
+        speak('여기서 이름, 도시, 캐릭터를 바꿀 수 있어요.');
+        return;
+
+      case 'quiet':
+        if (timer.on) clearTimer();
+        stopSpeaking();
+        return;
+
+      case 'timerCancel':
+        if (timer.on) { clearTimer(); speak('타이머 취소했어요.'); }
+        else speak('지금 돌아가는 타이머는 없어요.');
+        return;
+
+      case 'timerNoTime':
+        speak('몇 분으로 할까요? "3분"처럼 말해 주세요.');
+        return;
+
+      case 'timer':
+        startTimer(cmd.seconds);
+        return;
+
+      case 'dust': {
+        setState('thinking');
+        try {
+          const wx = await fetchWeather();
+          speak(dustText(wx));
+        } catch (e) {
+          setState('error');
+          await pause(450);
+          speak('지금 인터넷이 안 되는 것 같아요. 미세먼지는 연결되면 알려드릴게요.');
+        }
+        return;
+      }
+
+      case 'weather': {
+        setState('thinking');
+        try {
+          const wx = await fetchWeather();
+          speak(buildWeatherText(wx, cmd.when));
+        } catch (e) {
+          setState('error');
+          await pause(450);
+          speak('지금 인터넷이 안 되는 것 같아요. 날씨는 연결되면 알려드릴게요.');
+        }
+        return;
+      }
+
+      case 'time':
+        speak(nowSpeakTime());
+        return;
+
+      case 'music': {
+        if (!cmd.query) {
+          speak('유튜브에서 음악 찾아볼게요.');
+          openLink('https://www.youtube.com/results?search_query=' + encodeURIComponent(CONFIG.DEFAULT_MUSIC), '▶ 유튜브 열기');
+        } else {
+          speak('유튜브에서 ' + cmd.query + ' 찾아서 틀어드릴게요.');
+          openLink('https://www.youtube.com/results?search_query=' + encodeURIComponent(cmd.query), '▶ 유튜브에서 "' + cmd.query + '"');
+        }
+        return;
+      }
+
+      case 'search': {
+        if (!cmd.query) { speak('무엇을 찾아볼까요?'); return; }
+        speak('구글에서 찾아볼게요.');
+        openLink('https://www.google.com/search?q=' + encodeURIComponent(cmd.query), '🔎 "' + cmd.query + '" 검색');
+        return;
+      }
+
+      case 'chat':
+        speak(reply(chatKind(cmd.text)));
+        return;
+
+      case 'help':
+        speak(HELP_TEXT);
+        return;
+
+      default:
+        speak(UNKNOWN_TEXT);
+    }
+  } catch (e) {
+    setState('error');
+    speak('잠깐 문제가 생겼어요. 다시 한 번 말해 줄래요?');
+  }
+}
+
+/* ============================================================
+   7. 얼굴 애니메이션
+   ============================================================ */
+let lastNow = performance.now();
+let blink = { t0: -1e9, dur: 1 };
+let nextBlinkAt = performance.now() + 2500;
+let look = { x: 0, y: 0, tx: 0, ty: 0, next: 0, thinkAt: 0 };
+let eyeOpen = 1, eyeOpenTarget = 1;
+let mouthOpen = 0, mouthKick = 0;
+let eyeNudge = 0;            // 말할 때 단어 경계마다 눈이 살짝 흔들림
+let happyUntil = 0;          // 쓰다듬기 반응(웃는 눈) 끝나는 시각
+let pokeP = { x: 0, y: 0, rot: 0, sc: 1 };   // 포켓몬의 현재 자세
+let pokeNudge = 0;                            // 말할 때 단어 경계마다 튀는 힘
+let hopStart = -1e9;                          // 쓰다듬기 폴짝 시각
+let happyAmt = 0;
+
+function scheduleLook(now) {
+  const r = Math.random();
+  let tx = 0, ty = 0;
+  if (r < 0.42) { tx = rand(-8, 8); ty = rand(-5, 5); }
+  else if (r < 0.72) { tx = Math.random() < 0.5 ? -9 : 9; ty = rand(-3, 3); }
+  look.tx = tx; look.ty = ty;
+  look.next = now + rand(2200, 6000);
+}
+
+// 말하는 중 단어 경계 → 눈이 살짝 흔들리고, 가끔 아주 짧게 깜빡입니다
+function boundaryKick() {
+  eyeNudge = rand(-1, 1) * 2.4;
+  pokeNudge = rand(2, 4);
+  mouthKick = 1;
+  if (Math.random() < 0.22) { blink.t0 = performance.now(); blink.dur = 70 + 40 + 90; }
+}
+
+function startBlink(now, short) {
+  blink.t0 = now;
+  blink.dur = short ? 70 + 40 + 95 : 85 + 55 + 140;
+  nextBlinkAt = now + rand(CONFIG.BLINK_MIN * 1000, CONFIG.BLINK_MAX * 1000);
+  if (!short && Math.random() < 0.18) nextBlinkAt = now + blink.dur + 170;   // 가끔 두 번
+}
+
+function blinkOpenness(now) {
+  const t = now - blink.t0;
+  if (blink.t0 < 0 || t > blink.dur) return 1;
+  const closeMs = 85, holdMs = 55;
+  const openMs = Math.max(60, blink.dur - closeMs - holdMs);
+  if (t < closeMs) { const p = t / closeMs; return 1 - 0.94 * (p * p); }
+  if (t < closeMs + holdMs) return 0.06;
+  const p = (t - closeMs - holdMs) / openMs;
+  return 0.06 + 0.94 * (1 - Math.pow(1 - p, 2.2));
+}
+
+/* 쓰다듬기: 하트 + 웃는 눈 0.6초 */
+function pet(x, y) {
+  happyUntil = performance.now() + 620;
+  hopStart = performance.now();
+  for (let i = 0; i < 3; i++) {
+    const el = document.createElement('div');
+    el.className = 'heart';
+    el.innerHTML = '<svg viewBox="0 0 32 32"><path d="M16 27S5 19.8 5 12.8C5 8.6 8.2 6 11.6 6c2.3 0 3.8 1.3 4.4 2.3C16.6 7.3 18.1 6 20.4 6 23.8 6 27 8.6 27 12.8 27 19.8 16 27 16 27z" fill="currentColor"/></svg>';
+    el.style.left = (x + rand(-30, 30)) + 'px';
+    el.style.top = (y - 62 + rand(-10, 10)) + 'px';
+    el.style.setProperty('--dx', rand(-18, 18).toFixed(1) + 'px');
+    el.style.animationDelay = (i * 95) + 'ms';
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 2200);
+  }
+}
+
+function tick(now) {
+  const dt = Math.min(0.05, (now - lastNow) / 1000) || 0.016;
+  lastNow = now;
+  const t = now / 1000;
+
+  /* 숨쉬기 (아주 약하게) */
+  const breath = Math.sin(t / 2.7);
+  faceWrap.style.transform =
+    `translate3d(0,${(breath * 4 + (state === 'speaking' ? Math.sin(t * 2.2) * 1.4 : 0)).toFixed(2)}px,0)`
+    + ` scale(${(1 + breath * 0.006).toFixed(4)})`;
+
+  /* ---- 포켓몬: 상태마다 몸짓이 다릅니다 ---- */
+  if (document.body.dataset.skin === 'pokemon') {
+    let tx = 0, ty = 0, trot = 0, tsc = 1;
+    if (state === 'idle') {
+      ty = Math.sin(t / 2.6) * 2;                      // 아주 느린 들썩임
+      trot = Math.sin(t * 0.5) * 1.6;                  // 가끔 좌우로 기울기
+    } else if (state === 'listening') {
+      ty = Math.sin(t / 2.2) * 1.2;
+      tsc = 1.05;                                      // 살짝 앞으로
+    } else if (state === 'thinking') {
+      tx = Math.sin(t * 1.7) * 8;                      // 좌우로 느리게 흔들
+      trot = Math.sin(t * 1.7) * 3.5;
+    } else if (state === 'speaking') {
+      ty = -Math.abs(Math.sin(t * 7.5)) * 2.5 - pokeNudge;
+      tsc = 1 + Math.abs(Math.sin(t * 7.5)) * 0.02;    // 몸으로 말하기
+    } else if (state === 'alert') {
+      ty = -Math.abs(Math.sin(t * 10)) * 6;
+      tsc = 1.06;
+    } else if (state === 'error') {
+      trot = Math.sin(t * 22) * 1.2;                   // 조용히 부들부들
+    }
+
+    // 쓰다듬기: 한 번 폴짝
+    const h = (now - hopStart) / 520;
+    if (h >= 0 && h < 1) {
+      ty -= Math.sin(Math.PI * h) * 16;
+      tsc *= 1 + Math.sin(Math.PI * h) * 0.06;
+    }
+
+    pokeNudge *= Math.max(0, 1 - dt * 9);
+    pokeP.y += (ty - pokeP.y) * Math.min(1, dt * 9);
+    pokeP.x += (tx - pokeP.x) * Math.min(1, dt * 6);
+    pokeP.rot += (trot - pokeP.rot) * Math.min(1, dt * 6);
+    pokeP.sc += (tsc - pokeP.sc) * Math.min(1, dt * 7);
+    pokeImg.style.transform =
+      `translate3d(${pokeP.x.toFixed(2)}px,${pokeP.y.toFixed(2)}px,0)`
+      + ` rotate(${pokeP.rot.toFixed(2)}deg) scale(${pokeP.sc.toFixed(3)})`;
+  }
+
+  /* ---- 시선: 상태마다 다릅니다 ---- */
+  if (now > look.next) scheduleLook(now);
+  let lx = look.tx, ly = look.ty;
+
+  if (state === 'listening') {
+    lx *= 0.5; ly = -2 + ly * 0.4;                       // 정면으로 모임
+  } else if (state === 'thinking') {
+    if (now > look.thinkAt) {                            // 위·옆으로 굴리기
+      const picks = [[0, -9], [-9, -4], [9, -4], [0, -6]];
+      const p = picks[Math.floor(Math.random() * picks.length)];
+      look.tx = p[0]; look.ty = p[1];
+      look.thinkAt = now + rand(520, 900);
+    }
+    lx = look.tx; ly = look.ty;
+  } else if (state === 'speaking') {
+    ly -= 1.5;
+  } else if (state === 'error') {
+    lx = 0; ly = 7;                                      // 시선을 살짝 내림
+  }
+
+  look.x += (lx - look.x) * Math.min(1, dt * 7);
+  look.y += (ly - look.y) * Math.min(1, dt * 7);
+  eyeNudge *= Math.max(0, 1 - dt * 9);
+  const px = look.x.toFixed(2), py = (look.y + eyeNudge).toFixed(2);
+
+  /* ---- 눈 깜빡임 ---- */
+  if (now > nextBlinkAt) startBlink(now, false);
+  const open = blinkOpenness(now);
+
+  /* ---- 눈 크기 / 표정 ---- */
+  if (state === 'listening') eyeOpenTarget = 1.08;
+  else if (state === 'alert') eyeOpenTarget = 1.12;
+  else if (state === 'error') eyeOpenTarget = 0.82;
+  else if (state === 'thinking') eyeOpenTarget = 0.96;
+  else eyeOpenTarget = 1;
+  eyeOpen += (eyeOpenTarget - eyeOpen) * Math.min(1, dt * 6);
+
+  /* 쓰다듬기 반응: 0.6초 웃는 눈 */
+  const wantHappy = now < happyUntil ? 1 : 0;
+  happyAmt += (wantHappy - happyAmt) * Math.min(1, dt * 18);
+  const normalAmt = 1 - happyAmt;
+
+  const sy = open * eyeOpen;
+  const sx = 1 + (eyeOpen - 1) * 0.55;
+  const tr = (cx, cy) => `translate(${cx} ${cy}) scale(${sx.toFixed(3)} ${sy.toFixed(3)}) translate(${-cx} ${-cy})`;
+  eyeL.setAttribute('transform', tr(138, 190));
+  eyeR.setAttribute('transform', tr(262, 190));
+  pupL.setAttribute('transform', `translate(${px},${py})`);
+  pupR.setAttribute('transform', `translate(${px},${py})`);
+  eyesL.setAttribute('opacity', normalAmt.toFixed(2));
+  eyesR.setAttribute('opacity', normalAmt.toFixed(2));
+  happyL.setAttribute('opacity', happyAmt.toFixed(2));
+  happyR.setAttribute('opacity', happyAmt.toFixed(2));
+
+  /* ---- 입 ---- */
+  let target = 0;
+  if (state === 'speaking') {
+    target = 0.3
+      + 0.4 * Math.abs(Math.sin(t * 8.5))
+      + 0.25 * Math.abs(Math.sin(t * 3.3 + 1.7))
+      + mouthKick * 0.55;
+  }
+  mouthKick = Math.max(0, mouthKick - dt * 4.5);
+  target = Math.min(1, target);
+  mouthOpen += (target - mouthOpen) * Math.min(1, dt * 16);
+  const mo = mouthOpen;
+  mouth.setAttribute('ry', (2 + mo * 15).toFixed(2));
+  mouth.setAttribute('rx', (15 + mo * 3).toFixed(2));
+  mouth.setAttribute('opacity', Math.min(1, mo * 2.2).toFixed(2));
+  smile.setAttribute('opacity', Math.max(0, 0.85 - mo * 2.6).toFixed(2));
+
+  /* ---- 듣는 중 파형 ---- */
+  const waveOn = state === 'listening' ? 1 : 0;
+  const curWave = parseFloat(wave.getAttribute('opacity') || '0');
+  wave.setAttribute('opacity', (curWave + (waveOn - curWave) * Math.min(1, dt * 8)).toFixed(2));
+  if (waveOn) {
+    waveBars.forEach((b, i) => {
+      const h = 5 + 21 * Math.abs(Math.sin(t * 3.1 + i * 1.15)) * (0.55 + 0.45 * Math.sin(t * 1.7 + i * 0.7));
+      b.setAttribute('height', h.toFixed(1));
+      b.setAttribute('y', (350 - h).toFixed(1));
+    });
+  }
+
+  /* ---- 상태 링 ---- */
+  requestAnimationFrame(tick);
+}
+requestAnimationFrame(tick);
+
+/* ============================================================
+   8. 손짓 · 입력 · 설정 · 시작
+   ============================================================ */
+let suppressClick = false;
+
+async function onTap(e) {
+  if (e.target.closest('button, a, form, input, #settings')) return;
+  if (suppressClick) { suppressClick = false; return; }
+
+  await unlockAudio();
+  blip(660, 0.04, 0.06);
+  keepAwake();
+  pet(e.clientX, e.clientY);          // 쓰다듬기 반응 (하트 + 웃는 눈)
+
+  // 누른 곳을 살짝 바라봅니다.
+  const r = faceWrap.getBoundingClientRect();
+  look.tx = clamp((e.clientX - (r.left + r.width / 2)) / r.width * 26, -9, 9);
+  look.ty = clamp((e.clientY - (r.top + r.height / 2)) / r.height * 20, -6, 6);
+
+  if (speaking) { stopSpeaking(); return; }
+
+  if (!SR) {
+    speak('이 브라우저는 음성 인식을 지원하지 않아요. 글로 말해 주세요.');
+    openInput('');
+    return;
+  }
+
+  if (firstTap) {
+    firstTap = false;
+    wantListen = true;                     // 인사가 끝나면 바로 듣기 시작
+    speak(`${charName}${josa(charName, '이에요', '예요')}. 뭐 도와줄까요?`);
+    return;
+  }
+
+  if (!wantListen || !listening) startListening();
+}
+document.addEventListener('click', onTap);
+
+/* 길게 누르기: 왼쪽 아래 구석이면 설정, 그 밖이면 글로 입력 */
+let pressTimer = null, pressOpened = false;
+document.addEventListener('pointerdown', (e) => {
+  if (e.target.closest('button, a, form, input, #settings')) return;
+  pressOpened = false;
+  // 왼쪽 아래 구석이면 설정, 그 밖이면 글로 입력
+  const isCorner = e.clientX < window.innerWidth * 0.32 && e.clientY > window.innerHeight * 0.66;
+  pressTimer = setTimeout(() => {
+    pressTimer = null;
+    pressOpened = true;
+    suppressClick = true;
+    try { navigator.vibrate && navigator.vibrate(15); } catch (err) {}
+    if (isCorner) openSettings(); else openInput('');
+  }, 760);
+});
+document.addEventListener('pointerup', () => {
+  clearTimeout(pressTimer); pressTimer = null;
+  if (pressOpened) setTimeout(() => { suppressClick = false; }, 400);
+});
+document.addEventListener('pointercancel', () => { clearTimeout(pressTimer); pressTimer = null; });
+
+$('#typeBtn').addEventListener('click', (e) => {
+  e.stopPropagation();
+  unlockAudio();
+  openInput('');
+});
+
+function openInput(notice) {
+  inputBar.classList.add('open');
+  if (notice) showCaption(notice);
+  setTimeout(() => typeIn.focus(), 120);
+}
+inputBar.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const text = typeIn.value.trim();
+  if (!text) return;
+  typeIn.value = '';
+  inputBar.classList.remove('open');
+  typeIn.blur();
+  handle(text);
+});
+
+/* ---------- 설정 창 ---------- */
+let charChoice = skin;
+function paintCharSeg() {
+  charSeg.querySelectorAll('button').forEach((b) => {
+    b.classList.toggle('on', b.dataset.char === charChoice);
+  });
+}
+function openSettings() {
+  setNameIn.value = charName;
+  setCityIn.value = cityName;
+  setPokeIn.value = '';
+  setPokeIn.placeholder = `${pokeId} 또는 blissey`;
+  charChoice = skin;
+  paintCharSeg();
+  settingsEl.classList.add('open');
+  setTimeout(() => setNameIn.focus(), 220);
+}
+function closeSettings() {
+  settingsEl.classList.remove('open');
+  setNameIn.blur(); setCityIn.blur(); setPokeIn.blur();
+}
+charSeg.addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-char]');
+  if (!b) return;
+  charChoice = b.dataset.char;
+  paintCharSeg();
+});
+settingsEl.addEventListener('click', (e) => { if (e.target === settingsEl) closeSettings(); });
+$('#setCancel').addEventListener('click', closeSettings);
+
+$('#setSave').addEventListener('click', async () => {
+  const nm = setNameIn.value.trim().slice(0, 12);
+  const cityRaw = setCityIn.value.trim();
+  const pokeRaw = setPokeIn.value.trim();
+  const nameChanged = !!nm && nm !== charName;
+  const cityChanged = !!cityRaw && cityRaw !== cityName;
+  const skinChanged = charChoice !== skin;
+  const pokeChanged = !!pokeRaw;
+
+  closeSettings();
+  if (nameChanged) applyName(nm, false);
+
+  let said = false;
+  if (cityChanged) {
+    setState('thinking');
+    showCaption('도시를 찾아보는 중이에요…');
+    try {
+      const found = await applyCity(cityRaw);
+      speak(`${found}${josa(found, '으로', '로')} 바꿨어요.`);
+      said = true;
+    } catch (e) {
+      setState('error');
+      speak('그 도시를 못 찾았어요. 다른 이름으로 해 볼까요?');
+      return;
+    }
+  }
+
+  if (pokeRaw || (charChoice === 'pokemon' && (skinChanged || pokeChanged))) {
+    if (pokeRaw) {
+      setState('thinking');
+      try {
+        const nm2 = await applyPokemon(pokeRaw);
+        speak(`지금은 ${nm2}${josa(nm2, '이에요', '예요')}.`);
+        said = true;
+      } catch (e) {
+        setState('error');
+        await pause(300);
+        speak('그 포켓몬은 못 찾았어요. 번호로 해 볼까요?');
+        return;
+      }
+    } else {
+      setSkin('pokemon');
+    }
+  } else if (charChoice === 'face' && skinChanged) {
+    setSkin('face');
+    speak('눈 얼굴로 바꿨어요.');
+    said = true;
+  }
+
+  if (!said && nameChanged) speak(`이제 ${charName}${josa(charName, '이라고', '라고')} 불릴게요.`);
+});
+
+/* 화면이 가려지면 듣기를 멈추고, 돌아오면 다시 켭니다 */
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    clearTimeout(restartTimer);
+    if (rec && listening) { try { rec.abort(); } catch (e) {} }
+    if (wakeLock) { try { wakeLock.release(); } catch (e) {} wakeLock = null; }
+  } else {
+    keepAwake();
+    if (wantListen) resumeRecognitionSoon(400);
+  }
+});
+
+/* 시작 */
+setState('idle');
+document.body.dataset.skin = skin;
+if (skin === 'pokemon') spriteLoad(pokeId);
+document.title = charName + ' · 얼굴 비서';
+nameEl.textContent = charName;
+
+/* 데모 모드: index.html?demo=listening / thinking / speaking / alert / error / timer / happy / settings */
+const demo = new URLSearchParams(location.search).get('demo');
+if (!demo) showName(1700);             // 켤 때 이름이 잠깐 떠올랐다 사라집니다
+
+if (!demo) {
+  showHint('화면을 한 번 누르고 말을 걸어 보세요', 8000);
+}
+
+/* 과금·테스트용 (앱 동작에는 영향 없음) */
+window.__fa = {
+  CONFIG,
+  state: () => state,
+  setState,
+  parse: parseCommand,
+  handle,
+  name: () => charName,
+  city: () => ({ name: cityName, lat: cityLat, lon: cityLon }),
+  pokeId: () => pokeId,
+  pokeName: () => pokeName,
+  setSkin,
+  openSettings, pet,
+  previewWeather: (when) => fetchWeather().then(wx => buildWeatherText(wx, when)),
+  previewDust: () => fetchWeather().then(wx => dustText(wx))
+};
+
+if (demo) {
+  setState(demo === 'happy' || demo === 'timer' || demo === 'settings' ? 'idle' : demo);
+  if (demo === 'speaking') { showCaption('지금 보은은 흐리고 11도예요. 오늘 최고 12도, 비 올 확률 100퍼센트예요.'); mouthOpen = 0.6; }
+  if (demo === 'listening') showCaption('듣고 있어요');
+  if (demo === 'thinking') showCaption('오늘 날씨 알아보는 중');
+  if (demo === 'alert') showCaption('타이머 다 됐어요! 3분 지났어요.');
+  if (demo === 'error') showCaption('지금 인터넷이 안 되는 것 같아요.');
+  if (demo === 'happy') { happyUntil = performance.now() + 600000; hopStart = performance.now() - 120; showCaption('히히'); }
+  if (demo === 'timer') {
+    timerBar.classList.add('on');
+    timerFill.style.transition = 'none';
+    timerFill.style.transform = 'scaleX(0.42)';
+    showCaption('⏳ 1:52');
+  }
+  if (demo === 'settings') openSettings();
+}
+</script>
+</body>
+</html>

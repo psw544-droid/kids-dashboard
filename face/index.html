@@ -468,6 +468,8 @@
         <input id="setAiKey" type="password" maxlength="220" placeholder="AIza... 붙여넣기" autocomplete="off" enterkeyhint="done">
       </label>
       <p class="note" style="margin-top:-4px">이 키는 이 폰에만 저장되고 공개 주소에는 안 올라갑니다.</p>
+      <div class="row"><button id="setAiTest" type="button">AI 연결 테스트</button></div>
+      <p class="note" id="aiTestMsg" style="margin-top:-2px">키를 넣고 저장한 뒤 이 버튼을 누르면 연결되는지 바로 확인해 드려요.</p>
       <p class="note">계속 듣기를 켜면 한 번만 누른 뒤로는 말이 끝나면 알아서 다시 듣습니다. 끄면 말할 때마다 화면을 눌러야 해요. (음악이 나오는 동안은 켜 두어도 화면을 눌러서 말합니다.)</p>
       <div class="row">
         <button id="setCancel" type="button">닫기</button>
@@ -526,6 +528,34 @@ const AI = {
 };
 let aiModel = store.get('fa_ai_model', '');     // 마지막으로 성공한 모델
 let aiBusy = false;                             // 동시 요청 방지
+
+/* 키로 실제 쓸 수 있는 모델 목록을 받아 옵니다.
+   구글이 모델 이름을 가끔 바꾸기 때문에, 앞에 적힌 이름이 없으면 이 목록으로 다시 시도합니다. */
+function modelScore(name) {
+  const v = (name.match(/(\d+(?:\.\d+)?)-flash/) || [])[1];
+  let s = v ? parseFloat(v) : 0;
+  if (/flash-lite/.test(name)) s -= 0.01;
+  if (/preview|exp|thinking|image|tts|audio|live|embedding/i.test(name)) s -= 100;
+  return s;
+}
+async function discoverModels() {
+  try {
+    const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200', {
+      headers: { 'x-goog-api-key': aiKey }
+    });
+    if (!res.ok) return { ok: false, code: res.status };
+    const d = await res.json();
+    const names = (d.models || [])
+      .filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
+      .map((m) => (m.name || '').replace(/^models\//, ''))
+      .filter((n) => n && !/embedding|aqa|imagen|veo|tts|live|image|audio|robotics/i.test(n))
+      .sort((a, b) => modelScore(b) - modelScore(a));
+    if (names.length) store.set('fa_ai_models', names.slice(0, 8).join('|'));
+    return { ok: true, models: names.slice(0, 8) };
+  } catch (e) {
+    return { ok: false, reason: 'network' };
+  }
+}
 
 /* ---------- 짧은 도우미들 ---------- */
 const $ = (s) => document.querySelector(s);
@@ -1385,6 +1415,20 @@ async function askAI(text) {
       if (r.code === 401 || r.code === 403) return { ok: false, reason: 'key' };
       if (r.code && r.code >= 500) return { ok: false, reason: 'server' };
       return { ok: false, reason: 'fail' };
+    }
+    // 이름이 안 맞았을 때: 키로 실제 쓸 수 있는 모델 목록을 받아 한 번 더 시도합니다.
+    const found = await discoverModels();
+    if (found.ok && found.models.length) {
+      for (const model of found.models) {
+        if (order.includes(model)) continue;
+        const r = await callGemini(model, text);
+        if (r.ok) { aiModel = model; store.set('fa_ai_model', model); return { ok: true, text: r.text }; }
+        if (r.code === 429) return { ok: false, reason: 'quota' };
+        if (r.keyErr) return { ok: false, reason: 'key' };
+        if (r.reason === 'timeout' || r.reason === 'network') return { ok: false, reason: r.reason };
+      }
+    } else if (found.code === 400 || found.code === 401 || found.code === 403) {
+      return { ok: false, reason: 'key' };
     }
     return { ok: false, reason: 'model' };
   } finally {
@@ -2432,6 +2476,28 @@ listenSeg.addEventListener('click', (e) => {
 });
 settingsEl.addEventListener('click', (e) => { if (e.target === settingsEl) closeSettings(); });
 $('#setCancel').addEventListener('click', closeSettings);
+
+$('#setAiTest').addEventListener('click', async () => {
+  const msg = $('#aiTestMsg');
+  const key = (setAiKeyIn.value || '').trim();
+  if (!key) { msg.textContent = '먼저 키를 붙여넣고 저장해 주세요.'; return; }
+  aiKey = key;
+  msg.textContent = '확인하는 중…';
+  const found = await discoverModels();
+  if (!found.ok) {
+    msg.textContent = `모델 목록을 못 받았어요 (${found.code ? 'HTTP ' + found.code : found.reason || '실패'}). 키가 맞는지, 무료 등급인지 확인해 주세요.`;
+    return;
+  }
+  if (!found.models.length) { msg.textContent = '이 키로 쓸 수 있는 모델이 없어요. AI Studio에서 키를 다시 만들어 보세요.'; return; }
+  const model = found.models[0];
+  const r = await callGemini(model, '안녕이라고 한 마디만 해 주세요.');
+  if (r.ok) {
+    aiModel = model; store.set('fa_ai_model', model);
+    msg.textContent = `성공! ${model} 로 연결됐어요. "${r.text.slice(0, 40)}"`;
+  } else {
+    msg.textContent = `실패 (${r.code ? 'HTTP ' + r.code : r.reason}): ${(r.text || '').slice(0, 120) || '응답이 비었어요'}`;
+  }
+});
 
 $('#setSave').addEventListener('click', async () => {
   const nm = setNameIn.value.trim().slice(0, 12);
